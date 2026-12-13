@@ -1,8 +1,4 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://getandantino.com/media/andantino-preview/header-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://getandantino.com/media/andantino-preview/header-light.svg">
-  <img alt="Andantino — ask a question, get the line from your own document." src="https://getandantino.com/media/andantino-preview/header-light.svg" width="100%">
-</picture>
+<a href="https://getandantino.com/#gh-dark-mode-only"><img alt="Andantino — ask a question, get the line from your own document." src="https://getandantino.com/media/andantino-preview/header-dark.svg" width="100%"></a><a href="https://getandantino.com/#gh-light-mode-only"><img alt="Andantino — ask a question, get the line from your own document." src="https://getandantino.com/media/andantino-preview/header-light.svg" width="100%"></a>
 
 <p align="center">
   <strong><a href="https://getandantino.com/#quick-install">Download for Mac</a></strong> &nbsp; · &nbsp;
