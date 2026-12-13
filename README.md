@@ -16,6 +16,8 @@ Remember paying a security deposit, but forgot which file has the receipt? Searc
   <a href="https://getandantino.com/media/andantino-preview/03-hebrew-dark.png"><img src="https://getandantino.com/media/andantino-preview/03-hebrew-dark.png" width="49%" alt="Right-to-left Hebrew search results in dark mode show the matching fee and the document line."></a>
 </p>
 
+[See which documents you can search](docs/install.md#what-can-i-search) · PDF, Word, rich text, HTML, Markdown and plain text.
+
 ## Try the offline Preview
 
 **0.2.0 (5) · Apple Silicon · macOS 15+ · 2.36 GB**

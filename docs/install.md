@@ -44,6 +44,25 @@ test -n "$marker" &&
 
 **DMG SHA-256** `7192600115e881c4975249cfc6c5c47eeacb8235bdd7f60d0c73d568ab0c809b`
 
+## What can I search?
+
+The offline Preview retrieved a matching passage from each of these file types in a small test library.
+
+| Documents | Tested extensions |
+| --- | --- |
+| PDFs with selectable text | `.pdf` |
+| Word and rich text documents | `.docx`, `.doc`, `.rtf`, `.odt` |
+| Web pages saved to disk | `.html`, `.htm` |
+| Plain text and markup | `.txt`, `.md`, `.markdown`, `.rst`, `.org`, `.adoc` |
+
+**Preview Source** uses PDFKit to locate the quote in a PDF. Other files use macOS Quick Look, so the available preview depends on your Mac. Finding a passage does not guarantee a page number.
+
+- **Scans** need a text layer. Apply OCR first, then rescan the folder.
+- **EPUB** needs an external converter. The test EPUB was skipped without Pandoc.
+- **Pages** extraction depends on macOS and was not verified. Spreadsheet and slide formats such as XLSX and PPTX are outside this tested list.
+
+The test used fictional documents on an Apple Silicon Mac. The mounted compressed DMG passed text extraction but exceeded the test timer during indexing. The full indexing and search test used the same app tree on a read-only uncompressed image. This was an engine test, separate from a clean Mac installation.
+
 ## Find your first quote
 
 Save the [two fictional PDFs](examples) to a new folder. Open **Folders…** → **Add Folder** and select that folder. Wait for indexing to finish. Search for `Nectarine`, then choose **Preview Source** and compare the quote with page 2.
