@@ -1,0 +1,145 @@
+import Foundation
+
+enum APIError: Error, LocalizedError {
+    case searchTimedOut
+    case invalidURL
+    case serverUnreachable
+    case badStatus(Int)
+    case decodingFailed(Error)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL, .badStatus, .decodingFailed:
+            String(localized: "The search did not work. Try again; if it keeps failing, restart Andantino.")
+        case .searchTimedOut:
+            String(localized: "Search took too long. Press Return to retry. If you opened the disk image, copy Andantino to Applications first.")
+        case .serverUnreachable:
+            String(localized: "The search engine is not responding. It may still be starting.")
+        }
+    }
+}
+
+protocol URLSessionProtocol: Sendable {
+    func data(for request: URLRequest) async throws -> (Data, URLResponse)
+}
+
+extension URLSession: URLSessionProtocol {}
+
+actor APIClient {
+    static let searchBudget: TimeInterval = 300
+    private let baseURL: URL
+    private let session: any URLSessionProtocol
+
+    init(port: Int, session: any URLSessionProtocol = URLSession.shared) {
+        self.baseURL = URL(string: "http://127.0.0.1:\(port)")!
+        self.session = session
+    }
+
+    init(baseURL: URL, session: any URLSessionProtocol) {
+        self.baseURL = baseURL
+        self.session = session
+    }
+
+    func search(query: String, k: Int = 5, folder: URL? = nil) async throws -> SearchResponse {
+        guard var components = URLComponents(url: baseURL.appendingPathComponent("/api/search"), resolvingAgainstBaseURL: false) else {
+            throw APIError.invalidURL
+        }
+        components.queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "k", value: String(k)),
+        ]
+        if let folder {
+            components.queryItems?.append(URLQueryItem(name: "folder", value: folder.path(percentEncoded: false)))
+        }
+        guard let url = components.url else { throw APIError.invalidURL }
+
+        // The first search after launch can wait for the engine to load its models.
+        let request = URLRequest(url: url, timeoutInterval: Self.searchBudget)
+        let (data, response) = try await perform(request)
+
+        guard let http = response as? HTTPURLResponse else { throw APIError.serverUnreachable }
+        guard http.statusCode == 200 else { throw APIError.badStatus(http.statusCode) }
+
+        do {
+            return try JSONDecoder().decode(SearchResponse.self, from: data)
+        } catch {
+            throw APIError.decodingFailed(error)
+        }
+    }
+
+    /// How many documents hold each word of `query`. Full-text only, so it
+    /// answers in milliseconds; used to test a query re-typed in another layout.
+    func grounding(query: String, folder: URL? = nil) async throws -> [String: Int] {
+        guard var components = URLComponents(url: baseURL.appendingPathComponent("/api/grounding"), resolvingAgainstBaseURL: false) else {
+            throw APIError.invalidURL
+        }
+        components.queryItems = [URLQueryItem(name: "q", value: query)]
+        if let folder {
+            components.queryItems?.append(URLQueryItem(name: "folder", value: folder.path(percentEncoded: false)))
+        }
+        guard let url = components.url else { throw APIError.invalidURL }
+
+        let (data, response) = try await perform(URLRequest(url: url, timeoutInterval: 10))
+        guard let http = response as? HTTPURLResponse else { throw APIError.serverUnreachable }
+        guard http.statusCode == 200 else { throw APIError.badStatus(http.statusCode) }
+        do {
+            return try JSONDecoder().decode(GroundingResponse.self, from: data).grounding
+        } catch {
+            throw APIError.decodingFailed(error)
+        }
+    }
+
+    func status() async throws -> ServerStatus {
+        let url = baseURL.appendingPathComponent("/api/status")
+        let request = URLRequest(url: url, timeoutInterval: 5)
+        let (data, response) = try await perform(request)
+
+        guard let http = response as? HTTPURLResponse else { throw APIError.serverUnreachable }
+        guard http.statusCode == 200 else { throw APIError.badStatus(http.statusCode) }
+
+        do {
+            return try JSONDecoder().decode(ServerStatus.self, from: data)
+        } catch {
+            throw APIError.decodingFailed(error)
+        }
+    }
+
+    func libraryReadiness(folder: URL) async throws -> LibraryReadiness {
+        guard var components = URLComponents(url: baseURL.appendingPathComponent("/api/library-readiness"),
+                                            resolvingAgainstBaseURL: false) else {
+            throw APIError.invalidURL
+        }
+        components.queryItems = [URLQueryItem(name: "folder", value: folder.path(percentEncoded: false))]
+        guard let url = components.url else { throw APIError.invalidURL }
+        let (data, response) = try await perform(URLRequest(url: url, timeoutInterval: 5))
+        guard let http = response as? HTTPURLResponse else { throw APIError.serverUnreachable }
+        guard http.statusCode == 200 else { throw APIError.badStatus(http.statusCode) }
+        do {
+            return try JSONDecoder().decode(LibraryReadiness.self, from: data)
+        } catch {
+            throw APIError.decodingFailed(error)
+        }
+    }
+
+    /// Starts indexing `folder` on the server (202). 409 means a run is going.
+    func index(folder: URL) async throws {
+        var request = URLRequest(url: baseURL.appendingPathComponent("/api/index"), timeoutInterval: 10)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["folder": folder.path(percentEncoded: false)])
+        let (_, response) = try await perform(request)
+
+        guard let http = response as? HTTPURLResponse else { throw APIError.serverUnreachable }
+        guard http.statusCode == 202 else { throw APIError.badStatus(http.statusCode) }
+    }
+
+    private func perform(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            return try await session.data(for: request)
+        } catch let error as URLError where error.code == .timedOut && request.url?.lastPathComponent == "search" {
+            throw APIError.searchTimedOut
+        } catch is URLError {
+            throw APIError.serverUnreachable
+        }
+    }
+}

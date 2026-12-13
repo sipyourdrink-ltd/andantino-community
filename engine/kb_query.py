@@ -1,0 +1,770 @@
+#!/usr/bin/env python3
+"""Hybrid query against the local knowledge base.
+
+    .venv-kb/bin/python scripts/kb/kb_query.py "что осталось по бэкапам"
+    .venv-kb/bin/python scripts/kb/kb_query.py -k 15 --mode vector "merge queue"
+    .venv-kb/bin/python scripts/kb/kb_query.py --json "ждёт владельца"
+
+Fusion is Reciprocal Rank Fusion over the dense list and the FTS list, which is
+what the estate's own RAG notes recommend when no weighting has been tuned:
+sparse catches rare literals (ticket ids, error codes), dense catches paraphrase.
+
+RRF orders the hybrid list; it is **not** the relevance figure. The number
+reported per hit is the engine's own measurement — cosine similarity from the
+dense channel (`1 - _distance`, so 1.0 is identical and 0.0 unrelated), BM25
+from the sparse one. Both are reported, with `rrf` kept alongside as the
+ordering weight, so a hit reads as "how well did this match" and not "where did
+it land".
+
+Reporting the RRF weight as the score made every query print the same three
+leading numbers (1/61, 1/62, 1/63): a rank surrogate, identical for a query
+that found the right document and for one that found nothing. A hit at cosine
+0.31 now looks different from one at 0.78, which is the only reason to print a
+number at all.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import kb_common as K  # noqa: E402
+
+RRF_K = 60
+
+# Cross-language search. A query in one script answered by a document in
+# another (a Russian question whose answer is an English runbook) is the weak
+# case: the full-text leg has no lexical overlap across scripts, and the dense
+# leg often ranks the right English chunk outside the pool. Measured on gold-v2
+# (12 Russian questions with English answers): full-text alone finds 0/12 in the
+# top 5, dense alone 7/12; and for two of the five misses the cross-encoder
+# scores the expected document 0.97-0.99 -- rank 1 -- yet no chunk of it is ever
+# retrieved. Reweighting the fusion was tried and measured: it moved nothing on
+# this slice and cost the Hebrew slice two answers, so the problem is candidate
+# generation, not fusion.
+#
+# So a non-English query is also asked in English: translated on this Mac by
+# the Translation framework (kb_translate), the translation gets its own dense
+# and full-text legs, and their best hits join the reranker's candidate window
+# (see search()). The reranker still judges against the ORIGINAL question;
+# without it (--no-rerank) the translated hits only ever sit below the original
+# window. Translation failing for any reason leaves the search exactly as
+# before. Off switch: KB_XLANG=0, the CLI's --no-xlang, or search(xlang=False).
+# KB_XLANG_PAIRS overrides which query languages are translated and into what
+# ("ru:en,he:en"); only ru -> en is measured, see the gold-v2 numbers in git log.
+XLANG_DEFAULT = os.environ.get("KB_XLANG", "1") not in ("0", "false", "no", "")
+
+
+def _pairs(spec: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for item in spec.split(","):
+        if ":" in item:
+            src, dst = (x.strip() for x in item.split(":", 1))
+            if src and dst and src != dst:
+                out[src] = dst
+    return out
+
+
+XLANG_PAIRS = _pairs(os.environ.get("KB_XLANG_PAIRS", "ru:en"))
+# How many new documents the translation may add to the reranker's window.
+XLANG_EXTRA = int(os.environ.get("KB_XLANG_EXTRA", "8"))
+
+
+def query_script(text: str) -> str | None:
+    """The dominant script of the query as a language code (ru / he / en), or
+    None when it carries no letters to judge. Cheap and deterministic: a
+    Unicode-range count, no model."""
+    cyr = sum(1 for c in text if "\u0400" <= c <= "\u04ff")
+    heb = sum(1 for c in text if "\u0590" <= c <= "\u05ff")
+    lat = sum(1 for c in text if c.isascii() and c.isalpha())
+    best = max((("ru", cyr), ("he", heb), ("en", lat)), key=lambda t: t[1])
+    return best[0] if best[1] else None
+
+
+def translation_target(query: str) -> tuple[str, str] | None:
+    """(src, dst) when this query should also be asked in another language."""
+    src = query_script(query)
+    dst = XLANG_PAIRS.get(src or "")
+    return (src, dst) if dst else None
+
+
+# A question that names the document's language ("the Hebrew contract",
+# "ברוסית", "на иврите") lost to a same-language sibling on the same theme:
+# the sibling shares the question's script, so both legs rank it first.
+# Translating the question does not fix it (measured, BASELINE.md 2026-10-15).
+# Appending candidates alone moved nothing either: the cross-encoder scores
+# the cross-script answer near zero (0.013, 0.002) and it stays behind the
+# sibling. So the question is also searched restricted to documents in the
+# named language (the best new ones join the reranker window), and inside each
+# reranker band hits in that language go first (band_sort). Never across a
+# band. Gold, 15.10 → 16.10: cross-language hit@5 0.70 → 0.90, no slice lower.
+# Exact word forms, never prefixes: "русло" is a river bed, not Russian.
+_LANG_TOKEN_RE = re.compile(r"[\wЀ-ӿ֐-׿]+")
+
+
+def _lang_words() -> dict[str, str]:
+    out = {"hebrew": "he", "russian": "ru", "english": "en"}
+    out.update(dict.fromkeys(("иврит", "иврите", "иврита", "ивриту", "ивритом"), "he"))
+    endings = ("ий", "ая", "ое", "ие", "ого", "ому", "ом", "ую", "ой", "их", "и")
+    for stem, lang in (("ивритск", "he"), ("русск", "ru"), ("английск", "en")):
+        out.update(dict.fromkeys((stem + e for e in endings), lang))
+    # Hebrew attaches the preposition or article to the word: ברוסית, העברית.
+    for word, lang in (("עברית", "he"), ("רוסית", "ru"), ("אנגלית", "en")):
+        out.update(dict.fromkeys([word] + [p + word for p in "בהלמו"], lang))
+    return out
+
+
+_LANG_WORDS = _lang_words()
+
+
+def named_lang(query: str) -> str | None:
+    """The language a question names for its answer, as ru / he / en; None
+    when it names none."""
+    for tok in _LANG_TOKEN_RE.findall(query.lower()):
+        if tok in _LANG_WORDS:
+            return _LANG_WORDS[tok]
+    return None
+
+
+def open_table():
+    import lancedb
+
+    db = lancedb.connect(str(K.LANCE_DIR))
+    # table_names() is deprecated and warns on every single query, but
+    # list_tables() returns a paginated response object rather than a list of
+    # names, so it cannot be swapped in blind — reading it as a list made every
+    # query answer "no index".
+    lt = getattr(db, "list_tables", None)
+    names = getattr(lt(), "tables", None) if lt else None
+    if names is None:
+        names = db.table_names()
+    if K.TABLE not in names:
+        raise SystemExit(f"no index at {K.LANCE_DIR} — run kb_index.py first")
+    return db.open_table(K.TABLE)
+
+
+META_COLS = ["domain", "project", "topic", "doc_kind", "status", "sensitivity",
+             "origin", "also_at", "file_kind", "tier", "lang"]
+
+
+def _cols(tbl) -> list[str]:
+    """Only ask for columns the table actually has: an index built before the
+    harvest columns existed still answers queries."""
+    base = ["path", "heading_path", "chunk_idx", "start_line", "text", "mtime", "root"]
+    have = set(tbl.schema.names)
+    if "file_sha256" in have:
+        base.append("file_sha256")
+    return base + [c for c in META_COLS if c in have]
+
+
+def cosine(a, b) -> float:
+    """Cosine similarity, on the same scale as the dense channel's
+    `1 - _distance`."""
+    num = na = nb = 0.0
+    for x, y in zip(a, b):
+        x = float(x)
+        y = float(y)
+        num += x * y
+        na += x * x
+        nb += y * y
+    if na <= 0.0 or nb <= 0.0:
+        return 0.0
+    return num / math.sqrt(na * nb)
+
+
+def _rows(res, cols):
+    out = []
+    for r in res:
+        row = {
+            "path": r["path"],
+            "heading_path": r.get("heading_path", ""),
+            "chunk_idx": r.get("chunk_idx", 0),
+            "start_line": r.get("start_line", 0),
+            "text": r.get("text", ""),
+            "mtime": r.get("mtime", 0.0),
+            "root": r.get("root", ""),
+            "file_sha256": r.get("file_sha256", ""),
+        }
+        # The engine's own numbers. `_distance` is the cosine distance of the
+        # dense channel and `_score` the BM25 of the sparse one; both have to
+        # be asked for by name, and dropping them left the ranker with nothing
+        # but ranks to report.
+        dist = r.get("_distance")
+        row["cosine"] = None if dist is None else round(1.0 - float(dist), 4)
+        bm25 = r.get("_score")
+        row["bm25"] = None if bm25 is None else round(float(bm25), 3)
+        if r.get("vector") is not None:
+            row["_vector"] = r["vector"]
+        for c in cols:
+            if c in META_COLS:
+                row[c] = r.get(c, "")
+        out.append(row)
+    return out
+
+
+_FTS_WARNED: list[int] = []
+
+
+# Function words carry no retrieval constraint, and embedding them is actively
+# harmful: "кто такая X" scored documents that merely contain the phrase "кто
+# ты" (prompt files) above anything about X. They are dropped from the
+# grounding report for the same reason.
+_STOP = set("""
+кто что чей чья чьи какой какая какие какое где когда куда откуда почему зачем
+как сколько ли же бы вот это этот эта эти тот та те такой такая такие такое
+и а но или да не ни нет нету на в во с со из от до по за под над при про для
+у о об обо без через между мне меня мой моя мои моё наш наша наши тебя твой
+он она они его её их кого кому чём чем том тем там тут здесь ещё уже был была
+было были быть есть надо нужно можно
+who what where when why how which whose is are was were do does did of in on
+at to for from with about and or not no my our your their this that these
+those can could should would will shall have has had be been being
+the its into than then any some all also they them she her his him you
+איפה מתי כמה איזה איזו אילו למה מדוע האם הוא היא הם הן זה זאת אלה שלי שלך שלנו
+""".split())
+
+_WORD_RE = re.compile(r"[\w\u0400-\u04ff]{3,}")
+_DF_CAP = 200
+
+
+def grounding(tbl, query: str, *, where: str | None = None) -> list[tuple[str, int]]:
+    """How often each content word of the query occurs in the corpus.
+
+    This is the only honest "no answer exists" signal the index can give
+    cheaply. Dense cosine cannot give it: measured over 5 answerable and 6
+    unanswerable questions, the two classes overlap completely (answerable
+    0.485-0.804, unanswerable 0.465-0.679 — "рецепт борща с ананасами" scores
+    0.603, above a real question about the scrubber at 0.485). So there is no
+    floor to put a threshold on, and a retriever that always returns k hits
+    reads as k confident answers.
+
+    A term frequency is a fact instead. "цой: 0" says plainly that the corpus
+    has never heard the name, which is the actual answer to "кто такая ира
+    цой" — and the 10 hits the ranker produced for it were all noise.
+
+    It is deliberately only reported, never used to suppress results: a zero
+    here can also mean the corpus covers the concept in another language
+    ("скраббер" is 0 while the code and notes say "scrubber"), and abstaining
+    on that would hide a real answer.
+    """
+    out: list[tuple[str, int]] = []
+    for term in dict.fromkeys(w for w in _WORD_RE.findall(query.lower())
+                              if w not in _STOP):
+        try:
+            search = tbl.search(term, query_type="fts").limit(_DF_CAP).select(["path", "_score"])
+            if where:
+                search = search.where(where, prefilter=True)
+            rows = search.to_list()
+            out.append((term, len(rows)))
+        except Exception:  # noqa: BLE001 — no FTS index: report nothing
+            return []
+    return out
+
+
+def render_grounding(g: list[tuple[str, int]]) -> str | None:
+    """One line, or nothing when every word of the question is in the corpus."""
+    if not g:
+        return None
+    missing = [t for t, n in g if n == 0]
+    if not missing:
+        return None
+    known = ", ".join(f"{t} {n}{'+' if n >= _DF_CAP else ''}"
+                      for t, n in g if n) or "ничего"
+    return (f"нет в корпусе: {', '.join(chr(171) + m + chr(187) for m in missing)}"
+            f" · есть: {known}"
+            f"\n   (ниже — совпадения только по остальным словам; если пропавшее "
+            f"слово и есть суть вопроса, ответа в базе нет)")
+
+
+# A bi-encoder cosine cannot tell "no answer exists" on this corpus: the two
+# classes overlap completely (see `grounding`). A cross-encoder can, because it
+# reads the query and the passage together instead of comparing two independent
+# summaries of them. Measured over the same 11 questions, top-1 rerank score:
+#
+#     answerable    0.719  0.998  0.981  0.980  0.186
+#     unanswerable  0.003  0.144  0.154  0.033  0.003
+#
+# Two results worth keeping in mind. The single answerable question that scores
+# 0.003 ("как устроен скраббер денилиста") fails in RETRIEVAL, not in reranking
+# — the corpus writes it in English, so the right document is never in the pool
+# and the reranker is correct to say nothing there answers. And "документы про
+# свадьбу", which the bi-encoder answered with a photo-classification report at
+# cosine 0.679, reranks to `Свидетельство о браке.pdf` — the actual document.
+RERANK_MODEL = "BAAI/bge-reranker-v2-m3"
+
+# Bands, from the measurement above. The gap between the lowest answerable
+# (0.186) and the highest unanswerable (0.154) is narrow, so these are labels
+# on the answer, never a filter that hides rows.
+RERANK_STRONG = 0.20
+RERANK_WEAK = 0.05
+# A fourth band above "answers": the cross-encoder is confident. With one
+# "answers" band everything from 0.20 up kept the fused order, so a document
+# scored 0.97 stayed below one scored 0.25 whenever fusion had it lower --
+# which is the cross-language case, where the fused rank of an English answer
+# to a Russian question is poor by construction. Measured offline on cached
+# candidates (gold-v2, 54 answerable): hit@1 39 -> 42, cross-language 2/12 ->
+# 5/12, hit@5 unchanged; the older 19-query set keeps hit@1 10 and hit@5 15
+# (one name lookup 1 -> 4, one question 3 -> 1). The result is flat for any
+# threshold from 0.4 to 0.8 on gold-v2; below 0.4 it starts costing Russian and
+# Hebrew answers, and sorting purely by score still loses (see apply_rerank).
+RERANK_SURE = 0.50
+
+_CE = []
+
+
+def reranker():
+    """The cross-encoder, loaded once per process (~9s cold, ~3s per query).
+
+    Kept lazy so `--no-rerank`, `--json` scripting and the import-only users
+    (kb_todos, kb_clusters) never pay for torch.
+    """
+    if not _CE:
+        from sentence_transformers import CrossEncoder
+        import torch
+
+        dev = "mps" if torch.backends.mps.is_available() else "cpu"
+        # The weights are cached on disk; without this every load asks the hub
+        # whether they changed, and a flaky network turned that into five
+        # retries with backoff (~15s) in front of a local search.
+        try:
+            ce = CrossEncoder(RERANK_MODEL, device=dev, max_length=512,
+                              local_files_only=True)
+        except Exception:  # noqa: BLE001 — not cached yet: download once
+            ce = CrossEncoder(RERANK_MODEL, device=dev, max_length=512)
+        _CE.append(ce)
+    return _CE[0]
+
+
+def _band(score: float) -> int:
+    """0 = confident answer, 1 = answers the question, 2 = maybe, 3 = no.
+    Coarse on purpose."""
+    if score >= RERANK_SURE:
+        return 0
+    if score >= RERANK_STRONG:
+        return 1
+    return 2 if score >= RERANK_WEAK else 3
+
+
+def apply_rerank(query: str, ranked: list[tuple[dict, float]]) -> list[tuple[dict, float]]:
+    """Score with the cross-encoder; order by band, then keep RRF's order.
+
+    Sorting purely by the rerank score was measured on the 20-question gold
+    set and it LOST: hit@1 0.75 -> 0.65. Reading the four queries that flipped
+    explains why, and it is not noise:
+
+      - "урок введение в машинное обучение karpov courses" — the corpus holds a
+        file literally named `…-Урок-Введение-в-Машинное-Обучение.pdf`. BM25
+        finds it; the cross-encoder prefers a different, more "relevant-reading"
+        ML module. A cross-encoder judges topical fit, not identity, so it is
+        the wrong tool for a name lookup.
+      - "эмбеддер ollama падает 400 на длинном чанке" — here the cross-encoder
+        wins outright, surfacing the runbook where RRF returned a checkpoint
+        file that merely mentions the words.
+
+    So neither signal dominates, and replacing one with the other trades one
+    class of question for another. Banding keeps both: the reranker demotes the
+    obvious non-answers (which is where RRF has no floor at all and let "ира"
+    inside "IRAC" reach rank 1), and inside a band the lexical+dense fusion
+    keeps ordering, which is what wins name lookups.
+    """
+    score_rerank(query, ranked)
+    return band_sort(ranked)
+
+
+def score_rerank(query: str, ranked: list[tuple[dict, float]]) -> None:
+    """Cross-encoder score for each hit, stored as `rerank`. Scores are per
+    (query, passage) pair, so scoring a list in two parts and band-sorting the
+    concatenation is the same as scoring it whole."""
+    if not ranked:
+        return
+    ce = reranker()
+    pairs = [(query, (r["text"] or "")[:1500]) for r, _ in ranked]
+    scores = ce.predict(pairs, batch_size=8, show_progress_bar=False)
+    for (r, _), sc in zip(ranked, scores):
+        r["rerank"] = round(float(sc), 4)
+
+
+def band_sort(ranked: list[tuple[dict, float]],
+              prefer_lang: str | None = None) -> list[tuple[dict, float]]:
+    """Order by band, then by fused order. With `prefer_lang` (the language the
+    question names) hits in that language go first INSIDE each band: the
+    cross-encoder scores a cross-script pair near zero, so a document the
+    question asked for by language lost to a same-script sibling on score
+    alone. The boost never crosses a band."""
+    order = {id(r): i for i, (r, _) in enumerate(ranked)}
+
+    def key(t):
+        r = t[0]
+        other = bool(prefer_lang) and r.get("lang") != prefer_lang
+        return (_band(r["rerank"]), other, order[id(r)])
+
+    return sorted(ranked, key=key)
+
+
+def match_name(score: float) -> str:
+    """The band of one reranker score, named for a reader: "strong" (it answers
+    the question), "weak" (maybe) or "none" (it does not)."""
+    if score >= RERANK_STRONG:
+        return "strong"
+    return "weak" if score >= RERANK_WEAK else "none"
+
+
+def confidence(hits: list[dict]) -> str | None:
+    """`match_name` of the best hit; None when no hit carries a reranker score
+    (reranking off), because then there is nothing honest to say."""
+    scores = [h["rerank"] for h in hits if h.get("rerank") is not None]
+    return match_name(max(scores)) if scores else None
+
+
+def query_payload(tbl, q: str, k: int, *, mode: str = "hybrid", where: str | None = None,
+                  per_chunk: bool = False, collapse: str = "path", rerank: bool = True,
+                  xlang: bool | None = None) -> dict:
+    """What `--json` prints, as a dict: the hits, the grounding report, the
+    verdict line and its machine-readable twin `confidence`. Each reranked hit
+    also carries `match`, so a client labels rows with the same thresholds."""
+    hits, translation = search_with_translation(
+        tbl, q, k=k, mode=mode, where=where, per_chunk=per_chunk,
+        collapse=collapse, rerank=rerank, xlang=xlang)
+    for h in hits:
+        if h.get("rerank") is not None:
+            h["match"] = match_name(h["rerank"])
+    def scoped_grounding(text: str) -> dict[str, int]:
+        return dict(grounding(tbl, text, where=where) if where else grounding(tbl, text))
+
+    if translation:
+        # The translated words a document holds: a client marks them on a hit
+        # in the translation's language, which the question's words never reach.
+        translation["grounding"] = scoped_grounding(translation["text"])
+    return {"grounding": scoped_grounding(q) if mode != "vector" else {},
+            "verdict": verdict(hits) if rerank else None,
+            "confidence": confidence(hits) if rerank else None,
+            "translation": translation,
+            "hits": hits}
+
+
+def verdict(hits: list[dict]) -> str | None:
+    """One honest line about whether anything here answers the question."""
+    top = max((h.get("rerank") or 0.0) for h in hits) if hits else 0.0
+    if top >= RERANK_STRONG:
+        return None
+    if top >= RERANK_WEAK:
+        return (f"слабое совпадение (лучшее {top:.2f}) — возможно, это не ответ "
+                f"на твой вопрос, а просто похожий текст")
+    return (f"в базе, похоже, нет ответа (лучшее совпадение {top:.2f}). "
+            f"Ниже — то, что ранкер счёл наиболее близким; относись как к "
+            f"догадке, не как к ответу")
+
+
+def _dense_leg(tbl, qv, cols, pool, where, with_vector=False):
+    sel = cols + ["_distance"] + (["vector"] if with_vector else [])
+    q = tbl.search(qv).metric("cosine").limit(pool).select(sel)
+    if where:
+        q = q.where(where, prefilter=True)
+    return _rows(q.to_list(), cols)
+
+
+def _sparse_leg(tbl, text, cols, pool, where, with_vector):
+    fts_cols = cols + ["_score"] + (["vector"] if with_vector else [])
+    try:
+        q = tbl.search(text, query_type="fts").limit(pool).select(fts_cols)
+        if where:
+            q = q.where(where, prefilter=True)
+        return _rows(q.to_list(), cols)
+    except Exception as exc:  # noqa: BLE001 — dense still answers
+        # Not silently. A build once failed to create this index and every
+        # "hybrid" query answered dense-only for a day without a word.
+        if not _FTS_WARNED:
+            print(f"warning: full-text half of the hybrid search is "
+                  f"unavailable, answering dense-only ({exc}). Rebuild it: "
+                  f"kb_index.py --manifest … (its last step) or "
+                  f"tbl.create_fts_index('text', replace=True)",
+                  file=sys.stderr)
+            _FTS_WARNED.append(1)
+        return []
+
+
+def _rrf(lists: list[list[dict]]) -> list[tuple[dict, float]]:
+    """Reciprocal Rank Fusion of ranked hit lists, one entry per chunk."""
+    rrf: dict[tuple, float] = {}
+    keep: dict[tuple, dict] = {}
+    for lst in lists:
+        for i, r in enumerate(lst):
+            key = (r["path"], r["chunk_idx"])
+            rrf[key] = rrf.get(key, 0.0) + 1.0 / (RRF_K + i + 1)
+            held = keep.setdefault(key, r)
+            if held is not r:
+                # one channel measured cosine, the other BM25 — a fused hit
+                # reports both
+                for field in ("cosine", "bm25"):
+                    if held.get(field) is None and r.get(field) is not None:
+                        held[field] = r[field]
+    return sorted(((keep[key], s) for key, s in rrf.items()), key=lambda t: -t[1])
+
+
+def _with_translation(tbl, ranked, window, translated, emb, qv, cols, pool,
+                      where, want_vec):
+    """Append the best hits of the translated question to the reranker window.
+
+    The translated legs only ADD candidates; they never reorder what the
+    question found in its own language. Fusing all four lists was measured
+    first: at equal weight cross-language hit@5 rose 0.58 -> 0.83, but on the
+    older gold set Russian questions with Russian answers fell 0.78 -> 0.44 (at
+    half weight still 0.78 -> 0.67), because English hits pushed the right note
+    down and the band sort keeps the fused order. So the original ranking
+    stays, and the best translated hits it did not already put in the window
+    are appended to it: only the cross-encoder can lift them above it.
+
+    Returns the new ranking and the appended hits (still to be scored).
+    """
+    tv = emb.encode([translated], kind="query")[0]
+    t_dense = _dense_leg(tbl, tv, cols, pool, where, with_vector=want_vec)
+    t_sparse = _sparse_leg(tbl, translated, cols, pool, where, want_vec)
+    # The number printed next to a hit must mean "how well does this match what
+    # was ASKED", so cosine is recomputed against the original question.
+    for r in t_dense:
+        r["cosine"] = None  # measured against the translation, not the question
+    for r in t_dense + t_sparse:
+        if qv is not None and r.get("_vector") is not None:
+            r["cosine"] = round(cosine(qv, r["_vector"]), 4)
+    # New DOCUMENTS only, best chunk of each: results are one per document, so
+    # a second chunk of a note already in the window, or a fifth chunk of a new
+    # one, buys a cross-encoder call (~0.09s) and no new answer.
+    seen = {r["path"] for r, _ in ranked[:window]}
+    extra = []
+    for r, s in _rrf([t_dense, t_sparse]):
+        if r["path"] not in seen:
+            seen.add(r["path"])
+            extra.append((r, s))
+            if len(extra) >= XLANG_EXTRA:
+                break
+    moved = {(r["path"], r["chunk_idx"]) for r, _ in extra}
+    rest = [(r, s) for r, s in ranked[window:]
+            if (r["path"], r["chunk_idx"]) not in moved]
+    return ranked[:window] + extra + rest, extra
+
+
+def _with_lang_filter(tbl, ranked, window, query, qv, cols, pool, where, want_vec):
+    """Append the best new documents of the question searched only among
+    documents in the language it names (see `named_lang`). Same rule as
+    `_with_translation`: only add to the window, never reorder it. The legs use
+    the question itself, so their cosine is already against what was asked."""
+    l_dense = (_dense_leg(tbl, qv, cols, pool, where, with_vector=want_vec)
+               if qv is not None else [])
+    l_sparse = _sparse_leg(tbl, query, cols, pool, where, want_vec)
+    seen = {r["path"] for r, _ in ranked[:window]}
+    extra = []
+    for r, s in _rrf([l_dense, l_sparse]):
+        if r["path"] not in seen:
+            seen.add(r["path"])
+            extra.append((r, s))
+            if len(extra) >= XLANG_EXTRA:
+                break
+    if not extra:
+        return ranked, []
+    moved = {(r["path"], r["chunk_idx"]) for r, _ in extra}
+    rest = [(r, s) for r, s in ranked[window:]
+            if (r["path"], r["chunk_idx"]) not in moved]
+    return ranked[:window] + extra + rest, extra
+
+
+def search(tbl, query: str, k: int = 10, mode: str = "hybrid", where: str | None = None,
+           emb=None, per_chunk: bool = False, collapse: str = "path",
+           rerank: bool = True, xlang: bool | None = None):
+    return search_with_translation(tbl, query, k=k, mode=mode, where=where, emb=emb,
+                                   per_chunk=per_chunk, collapse=collapse,
+                                   rerank=rerank, xlang=xlang)[0]
+
+
+def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
+                            where: str | None = None, emb=None, per_chunk: bool = False,
+                            collapse: str = "path", rerank: bool = True,
+                            xlang: bool | None = None) -> tuple[list[dict], dict | None]:
+    """`search`, plus the translation the question was also asked in:
+    {"lang": "en", "text": "..."}, or None when it was asked as typed only."""
+    cols = _cols(tbl)
+    pool = max(k * 5, 40)
+    have = set(tbl.schema.names)
+    if xlang is None:
+        xlang = XLANG_DEFAULT
+
+    # Started before anything else, so the on-device translation (~2s, mostly
+    # model load) runs while the original legs are searched and reranked.
+    # Only with the reranker: without it the translated hits sit below the
+    # original window and cannot change the top k, so they are not worth ~2s.
+    pending = None
+    pair = None
+    if xlang and rerank and mode == "hybrid":
+        pair = translation_target(query)
+        if pair:
+            import kb_translate  # noqa: PLC0415 — only a translated query pays for it
+            pending = kb_translate.start(query, *pair)
+
+    qv = None
+    dense = []
+    if mode in ("hybrid", "vector"):
+        emb = emb or K.query_embedder()
+        qv = emb.encode([query], kind="query")[0]
+        dense = _dense_leg(tbl, qv, cols, pool, where)
+
+    sparse = []
+    # A hit only the sparse channel found still needs a comparable relevance
+    # figure, so fetch its vector and score it against the query here rather
+    # than leaving a blank next to the dense hits.
+    want_vec = qv is not None and "vector" in have
+    if mode in ("hybrid", "fts"):
+        sparse = _sparse_leg(tbl, query, cols, pool, where, want_vec)
+
+    if qv is not None:
+        for r in sparse:
+            if r["cosine"] is None and r.get("_vector") is not None:
+                r["cosine"] = round(cosine(qv, r["_vector"]), 4)
+
+    if mode == "vector":
+        ranked = [(r, r["cosine"]) for r in dense]
+    elif mode == "fts":
+        ranked = [(r, r["bm25"]) for r in sparse]
+    else:
+        ranked = _rrf([dense, sparse])
+    # The cross-encoder sees a bounded candidate list, so cut the pool before
+    # paying for it: reranking 40 chunks costs ~3s, reranking 200 would not
+    # improve an answer the retriever already failed to surface.
+    window = max(k * 3, 24)
+    if rerank:
+        # Scored first, so a pending translation (~2s on-device) finishes
+        # behind this (~3s) instead of in front of it.
+        score_rerank(query, ranked[:window])
+    translated = pending.result() if pending else None
+    if translated:
+        ranked, extra = _with_translation(tbl, ranked, window, translated, emb,
+                                          qv, cols, pool, where, want_vec)
+        score_rerank(query, extra)
+        window += len(extra)
+    # Without the reranker an appended hit sits below the window and cannot
+    # change the top k, so the extra legs are not worth running.
+    lang = named_lang(query) if rerank and mode == "hybrid" and "lang" in have else None
+    if lang:
+        lw = f"lang = '{lang}'" if not where else f"({where}) AND lang = '{lang}'"
+        ranked, lang_extra = _with_lang_filter(tbl, ranked, window, query, qv,
+                                               cols, pool, lw, want_vec)
+        score_rerank(query, lang_extra)
+        window += len(lang_extra)
+    if rerank:
+        ranked = band_sort(ranked[:window], prefer_lang=lang)
+    # One answer per document. Five chunks of the same note are one answer, and
+    # showing them five times spent the whole result list on one file — measured
+    # on this corpus, two of five slots were repeats of a hit already listed.
+    # `--per-chunk` restores the raw chunk ranking for debugging the ranker.
+    #
+    # `--collapse content` goes further and folds two *paths* holding the same
+    # bytes into one hit. A `--manifest` build prunes nothing, so rows written
+    # before the harvest learned to dedup by sha256 still sit in the table under
+    # the other copy's path; by path they look like two answers.
+    out: list[dict] = []
+    seen: set[str] = set()
+    for r, order in ranked:
+        key = r["path"]
+        if collapse == "content" and r.get("file_sha256"):
+            key = r["file_sha256"]
+        if not per_chunk and collapse != "none" and key in seen:
+            continue
+        seen.add(key)
+        r = dict(r)
+        r.pop("_vector", None)
+        if r.get("rerank") is not None:
+            # The only number here that is comparable ACROSS queries.
+            r["score"], r["score_kind"] = r["rerank"], "rerank"
+        elif mode == "fts" or r.get("cosine") is None:
+            r["score"], r["score_kind"] = r.get("bm25"), "bm25"
+        else:
+            r["score"], r["score_kind"] = r["cosine"], "cosine"
+        if r["score"] is None:
+            r["score"], r["score_kind"] = 0.0, "unscored"
+        r["rrf"] = round(order, 5) if mode == "hybrid" else None
+        r["rank"] = len(out) + 1
+        out.append(r)
+        if len(out) >= k:
+            break
+    return out, ({"lang": pair[1], "text": translated} if pair and translated else None)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("query", nargs="+")
+    ap.add_argument("-k", type=int, default=10)
+    ap.add_argument("--mode", default="hybrid", choices=["hybrid", "vector", "fts"])
+    ap.add_argument("--where", help="LanceDB SQL filter, e.g. \"domain = 'research'\"")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--compact", action="store_true",
+                    help="one line per hit: path:line - snippet")
+    ap.add_argument("--per-chunk", action="store_true",
+                    help="do not collapse several chunks of one file into one hit")
+    ap.add_argument("--collapse", default="path", choices=["path", "content", "none"],
+                    help="one hit per file path (default), per distinct content "
+                         "(folds two copies of the same bytes), or no collapsing")
+    ap.add_argument("--chars", type=int, default=260)
+    ap.add_argument("--no-rerank", action="store_true",
+                    help="skip the cross-encoder stage (faster, much worse "
+                         "ordering, and no honest \"nothing here answers this\")")
+    ap.add_argument("--no-xlang", action="store_true",
+                    help="do not also search with an on-device English translation "
+                         "of a non-English query (same as KB_XLANG=0)")
+    args = ap.parse_args()
+
+    tbl = open_table()
+    q = " ".join(args.query)
+    payload = query_payload(tbl, q, args.k, mode=args.mode, where=args.where,
+                            per_chunk=args.per_chunk, collapse=args.collapse,
+                            rerank=not args.no_rerank,
+                            xlang=False if args.no_xlang else None)
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=1))
+        return 0
+    hits, note = payload["hits"], payload["verdict"]
+    ground = list(payload["grounding"].items())
+    for line in (note, render_grounding(ground)):
+        if line:
+            print(f"⚠  {line}")
+    if note or render_grounding(ground):
+        print()
+    if args.compact:
+        # One line per hit, for the `kb` entry point. Same hits, same order,
+        # same score — only the per-hit detail block is dropped.
+        for h in hits:
+            rel = h["path"].replace(str(Path.home()), "~")
+            body = " ".join(h["text"].split())[: args.chars]
+            print(f"{h['rank']:>2}. {h['score']:.3f} {rel}:{h['start_line']} "
+                  f"- {body}")
+        return 0
+    for h in hits:
+        rel = h["path"].replace(str(Path.home()), "~")
+        tags = " ".join(
+            f"[{h[c]}]" for c in ("domain", "doc_kind", "status", "file_kind")
+            if h.get(c)
+        )
+        print(f"{h['score']:.4f} {h['score_kind']:<7} {rel}:{h['start_line']}  {tags}")
+        detail = []
+        if h["score_kind"] != "bm25" and h.get("bm25") is not None:
+            detail.append(f"bm25 {h['bm25']:.2f}")
+        if h.get("rrf") is not None:
+            detail.append(f"rrf {h['rrf']:.4f}")
+        if detail:
+            print(f"        {' · '.join(detail)}")
+        if h.get("also_at"):
+            print(f"        also_at: {h['also_at'].replace(str(Path.home()), '~')[:200]}")
+        if h["heading_path"]:
+            print(f"        § {h['heading_path'][:150]}")
+        body = " ".join(h["text"].split())[: args.chars]
+        print(f"        {body}")
+        print()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

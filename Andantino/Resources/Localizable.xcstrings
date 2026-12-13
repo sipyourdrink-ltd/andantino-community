@@ -1,0 +1,2040 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Stop Waiting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Waiting"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפסקת ההמתנה"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прекратить ожидание"
+          }
+        }
+      }
+    },
+    "Elapsed search time": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elapsed search time"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "זמן החיפוש שחלף"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время поиска"
+          }
+        }
+      }
+    },
+    "Search took too long. Press Return to retry. If you opened the disk image, copy Andantino to Applications first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search took too long. Press Return to retry. If you opened the disk image, copy Andantino to Applications first."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החיפוש נמשך זמן רב מדי. לחצו על Return כדי לנסות שוב. אם פתחתם את קובץ הדיסק, העתיקו תחילה את Andantino לתיקיית היישומים."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск занял слишком много времени. Нажмите Return, чтобы повторить. При запуске с образа сначала скопируйте Andantino в «Программы»."
+          }
+        }
+      }
+    },
+    "%lld docs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld docs"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld מסמכים"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld док."
+          }
+        }
+      }
+    },
+    "%lld docs indexed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld docs indexed"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld מסמכים מאונדקסים"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld док. проиндексировано"
+          }
+        }
+      }
+    },
+    "%lld new, %lld changed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld новых, %lld изменены"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld חדשים, %lld השתנו"
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld из %lld"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld מתוך %lld"
+          }
+        }
+      }
+    },
+    "A folder could not be indexed: %@": {
+      "localizations": {
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן היה לאנדקס תיקייה: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось проиндексировать папку: %@"
+          }
+        }
+      }
+    },
+    "Add Folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Folder"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוסף תיקייה"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить папку"
+          }
+        }
+      }
+    },
+    "Add Folder…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Folder…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוספת תיקייה…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить папку…"
+          }
+        }
+      }
+    },
+    "Add the folder with your documents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте папку с документами"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הוסיפו את התיקייה עם המסמכים שלכם"
+          }
+        }
+      }
+    },
+    "Also searched in English: «%@».": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Искали и по-английски: «%@»."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפשנו גם באנגלית: «%@»."
+          }
+        }
+      }
+    },
+    "Also searched in Hebrew: «%@».": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Искали и на иврите: «%@»."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפשנו גם בעברית: «%@»."
+          }
+        }
+      }
+    },
+    "Also searched in Russian: «%@».": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Искали и по-русски: «%@»."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפשנו גם ברוסית: «%@»."
+          }
+        }
+      }
+    },
+    "Andantino": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andantino"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andantino"
+          }
+        }
+      }
+    },
+    "Andantino is preparing the selected folder for local search.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andantino готовит выбранную папку к локальному поиску."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andantino מכין את התיקייה שנבחרה לחיפוש מקומי."
+          }
+        }
+      }
+    },
+    "Andantino looked through all %lld documents. Try other words: a name, an amount, a word from the letter. Any language works.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документов просмотрено: %lld. Попробуйте другие слова — имя, сумму, слово из письма. Подойдёт любой язык."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נבדקו %lld מסמכים. נסו מילים אחרות: שם, סכום, מילה מתוך המכתב. כל שפה מתאימה."
+          }
+        }
+      }
+    },
+    "Apply OCR to PDFs without selectable text, then rescan this folder.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Распознайте текст в PDF без текстового слоя, затем проверьте папку заново."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בצעו OCR בקובצי PDF ללא טקסט ניתן לסימון, ואז סרקו שוב את התיקייה."
+          }
+        }
+      }
+    },
+    "Best match": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лучшее совпадение"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההתאמה הטובה ביותר"
+          }
+        }
+      }
+    },
+    "Can I search?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Можно ли искать?"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשר לחפש?"
+          }
+        }
+      }
+    },
+    "Changes since the previous scan": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменения с прошлой проверки"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שינויים מאז הסריקה הקודמת"
+          }
+        }
+      }
+    },
+    "Check what was indexed before searching this folder.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перед поиском проверьте, что удалось проиндексировать."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לפני החיפוש בדקו אילו קבצים נוספו לאינדקס."
+          }
+        }
+      }
+    },
+    "Choose a folder to begin.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала выберите папку."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחרו תיקייה כדי להתחיל."
+          }
+        }
+      }
+    },
+    "Choose a folder to search on this Mac. PDF scans without selectable text need OCR first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите папку для поиска на этом Mac. Для PDF-сканов без выделяемого текста сначала нужен OCR."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחרו תיקייה לחיפוש ב־Mac הזה. סריקות PDF ללא טקסט שניתן לסמן דורשות OCR תחילה."
+          }
+        }
+      }
+    },
+    "Choose Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать папку"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחירת תיקייה"
+          }
+        }
+      }
+    },
+    "Clear": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניקוי"
+          }
+        }
+      }
+    },
+    "Clear search": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить поиск"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ניקוי החיפוש"
+          }
+        }
+      }
+    },
+    "Contracts, receipts, letters — in Russian, Hebrew or English. Andantino reads them on this Mac; nothing is uploaded. You can also drag a folder into this window.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Договоры, квитанции, письма — на русском, иврите или английском. Andantino читает их на этом Mac и никуда не отправляет. Папку можно и просто перетащить в это окно."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חוזים, קבלות, מכתבים — ברוסית, בעברית או באנגלית. Andantino קורא אותם על ה‑Mac הזה, ושום דבר לא נשלח החוצה. אפשר גם לגרור תיקייה לחלון הזה."
+          }
+        }
+      }
+    },
+    "Copy Path": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать путь"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העתקת הנתיב"
+          }
+        }
+      }
+    },
+    "Could not open the PDF": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось открыть PDF"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא היה אפשר לפתוח את ה־PDF"
+          }
+        }
+      }
+    },
+    "Could not read file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать файл"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא היה אפשר לקרוא את הקובץ"
+          }
+        }
+      }
+    },
+    "Counts cover supported files in this folder. Hidden and unsupported files are outside the scan.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В проверку входят поддерживаемые файлы этой папки. Скрытые файлы и неподдерживаемые форматы исключены."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסריקה כוללת קבצים נתמכים בתיקייה הזו. קבצים מוסתרים ופורמטים שאינם נתמכים הוחרגו."
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סגירה"
+          }
+        }
+      }
+    },
+    "Documents ready to search: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документов готово к поиску: %lld"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מסמכים מוכנים לחיפוש: %lld"
+          }
+        }
+      }
+    },
+    "Duplicate": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дубликат"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כפילות"
+          }
+        }
+      }
+    },
+    "Edit Search": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить запрос"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עריכת החיפוש"
+          }
+        }
+      }
+    },
+    "Files skipped": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропущено файлов"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קבצים שדולגו"
+          }
+        }
+      }
+    },
+    "Folders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תיקיות"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папки"
+          }
+        }
+      }
+    },
+    "Folders…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папки…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תיקיות…"
+          }
+        }
+      }
+    },
+    "Getting search ready…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск готовится…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החיפוש בהכנה…"
+          }
+        }
+      }
+    },
+    "in English": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на английском"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "באנגלית"
+          }
+        }
+      }
+    },
+    "in Hebrew": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на иврите"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בעברית"
+          }
+        }
+      }
+    },
+    "in Russian": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на русском"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ברוסית"
+          }
+        }
+      }
+    },
+    "Indexed Folders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexed Folders"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תיקיות מאונדקסות"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Индексированные папки"
+          }
+        }
+      }
+    },
+    "Indexing documents…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Идёт индексация документов…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מתבצעת יצירת אינדקס למסמכים…"
+          }
+        }
+      }
+    },
+    "Indexing is in progress": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Идёт индексация"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "האינדוקס מתבצע"
+          }
+        }
+      }
+    },
+    "Indexing…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מאנדקס…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Индексация…"
+          }
+        }
+      }
+    },
+    "Last completed scan: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последняя завершённая проверка: %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסריקה האחרונה שהושלמה: %@"
+          }
+        }
+      }
+    },
+    "Last explicit source check": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последняя проверка источника"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "האימות האחרון של המקור"
+          }
+        }
+      }
+    },
+    "Less likely": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Менее вероятно"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פחות סביר"
+          }
+        }
+      }
+    },
+    "line %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "строка %lld"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שורה %lld"
+          }
+        }
+      }
+    },
+    "Locating the matched page…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищем страницу с цитатой…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מאתרים את העמוד של הציטוט…"
+          }
+        }
+      }
+    },
+    "Matched page unavailable. You can browse this PDF.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница цитаты не определена. PDF можно пролистать."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העמוד של הציטוט לא אותר. ניתן לעיין ב־PDF."
+          }
+        }
+      }
+    },
+    "Matched text on page %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цитата на странице %lld"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הציטוט נמצא בעמוד %lld"
+          }
+        }
+      }
+    },
+    "Needs OCR": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужен OCR"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נדרש OCR"
+          }
+        }
+      }
+    },
+    "Next Page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следующая страница"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העמוד הבא"
+          }
+        }
+      }
+    },
+    "No document clearly answers this. These are the closest.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни один документ не отвечает на это точно. Вот самые близкие."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אף מסמך לא עונה על זה בבירור. אלה הקרובים ביותר."
+          }
+        }
+      }
+    },
+    "No document contains %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни в одном документе не встречается: %@."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא נמצא באף מסמך: %@."
+          }
+        }
+      }
+    },
+    "No document contains %@. The results match by meaning or by your other words.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни в одном документе не встречается: %@. Результаты подобраны по смыслу или по остальным словам."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא נמצא באף מסמך: %@. התוצאות נבחרו לפי המשמעות או לפי שאר המילים."
+          }
+        }
+      }
+    },
+    "No folders added yet.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folders added yet."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עדיין לא נוספו תיקיות."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папки ещё не добавлены."
+          }
+        }
+      }
+    },
+    "No match in the last completed scan of %@. Try a name, date, or phrase from that folder.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В последней проверке папки %@ совпадений нет. Попробуйте имя, дату или фразу из этой папки."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא נמצאה התאמה בסריקה האחרונה של %@. נסו שם, תאריך או ביטוי מהתיקייה הזו."
+          }
+        }
+      }
+    },
+    "No searchable files yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока нет файлов для поиска"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין עדיין קבצים לחיפוש"
+          }
+        }
+      }
+    },
+    "Not checked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё не проверено"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "טרם נבדק"
+          }
+        }
+      }
+    },
+    "Nothing found for «%@»": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не найдено по запросу «%@»"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא נמצא דבר עבור «%@»"
+          }
+        }
+      }
+    },
+    "On this Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this Mac"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "על ה-Mac הזה"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом Mac"
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פתיחה"
+          }
+        }
+      }
+    },
+    "Open Andantino": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Andantino"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פתח Andantino"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть Andantino"
+          }
+        }
+      }
+    },
+    "Other extraction or indexing issue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другая проблема извлечения или индексации"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בעיה אחרת בחילוץ או באינדוקס"
+          }
+        }
+      }
+    },
+    "Page %lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница %lld из %lld"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עמוד %lld מתוך %lld"
+          }
+        }
+      }
+    },
+    "Page %lld verified": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница %lld проверена"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עמוד %lld אומת"
+          }
+        }
+      }
+    },
+    "Preview %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просмотреть %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תצוגה מקדימה של %@"
+          }
+        }
+      }
+    },
+    "Preview Source": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просмотреть источник"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תצוגה מקדימה של המקור"
+          }
+        }
+      }
+    },
+    "Previous Page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предыдущая страница"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העמוד הקודם"
+          }
+        }
+      }
+    },
+    "Quick Look": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Быстрый просмотр"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תצוגה מהירה"
+          }
+        }
+      }
+    },
+    "Quit Andantino": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit Andantino"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "צא מ-Andantino"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выйти из Andantino"
+          }
+        }
+      }
+    },
+    "Ready to search": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово к поиску"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מוכן לחיפוש"
+          }
+        }
+      }
+    },
+    "Ready to search: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово к поиску: %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מוכן לחיפוש: %@"
+          }
+        }
+      }
+    },
+    "Rescan Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить папку заново"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סריקה חוזרת של התיקייה"
+          }
+        }
+      }
+    },
+    "Running on this Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running on this Mac"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פועל על ה-Mac הזה"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает на этом Mac"
+          }
+        }
+      }
+    },
+    "Scan time is unknown.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время проверки неизвестно."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מועד הסריקה אינו ידוע."
+          }
+        }
+      }
+    },
+    "Search could not be set up. The first launch downloads its parts, so check the internet connection and click Try Again.\n%@ · exit %lld · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось подготовить поиск. При первом запуске Andantino скачивает свои части: проверьте интернет и нажмите «Повторить».\n%1$@ · код %2$lld · %3$@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן היה להכין את החיפוש. בהפעלה הראשונה Andantino מוריד את רכיביו, לכן בדקו את החיבור לאינטרנט ולחצו „לנסות שוב”.\n%1$@ · קוד %2$lld · %3$@"
+          }
+        }
+      }
+    },
+    "Search engine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search engine"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מנוע החיפוש"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поисковый движок"
+          }
+        }
+      }
+    },
+    "Search Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка для поиска"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תיקייה לחיפוש"
+          }
+        }
+      }
+    },
+    "Search for «%@»": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Искать «%@»"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לחפש את «%@»"
+          }
+        }
+      }
+    },
+    "Search is not running": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск не запущен"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החיפוש לא פועל"
+          }
+        }
+      }
+    },
+    "Search is temporarily unavailable": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск временно недоступен"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החיפוש אינו זמין כרגע"
+          }
+        }
+      }
+    },
+    "Search the selected folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск в выбранной папке"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש בתיקייה הנבחרת"
+          }
+        }
+      }
+    },
+    "Search This Folder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Искать в этой папке"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש בתיקייה הזו"
+          }
+        }
+      }
+    },
+    "Search your documents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск по вашим документам"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש במסמכים שלכם"
+          }
+        }
+      }
+    },
+    "Searching…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מחפש…"
+          }
+        }
+      }
+    },
+    "Selected folder: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрана папка: %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תיקייה נבחרת: %@"
+          }
+        }
+      }
+    },
+    "Setting up search (first launch, a few minutes)…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setting up search (first launch, a few minutes)…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מגדיר את החיפוש (הפעלה ראשונה, כמה דקות)…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настраиваю поиск (первый запуск, несколько минут)…"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать в Finder"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצגה ב‑Finder"
+          }
+        }
+      }
+    },
+    "Showing results for «%@»: «%@» looks typed in another keyboard layout.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показаны результаты для «%1$@»: «%2$@», похоже, набрано в другой раскладке."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מוצגות תוצאות עבור «%1$@»: נראה ש«%2$@» הוקלד בפריסת מקלדת אחרת."
+          }
+        }
+      }
+    },
+    "similar in meaning": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "похоже по смыслу"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "דומה במשמעות"
+          }
+        }
+      }
+    },
+    "Skip reasons": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Причины пропуска"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סיבות לדילוג"
+          }
+        }
+      }
+    },
+    "Source check: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка источника: %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אימות המקור: %@"
+          }
+        }
+      }
+    },
+    "Source document": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документ-источник"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מסמך המקור"
+          }
+        }
+      }
+    },
+    "Source opened, page unverified": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источник открыт, страница не определена"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המקור נפתח, העמוד לא אומת"
+          }
+        }
+      }
+    },
+    "Source unavailable": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источник недоступен"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המקור אינו זמין"
+          }
+        }
+      }
+    },
+    "Starting…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מתחיל…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск…"
+          }
+        }
+      }
+    },
+    "The first search after launch takes longer while the search model loads.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первый поиск после запуска идёт дольше: загружается модель поиска."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החיפוש הראשון אחרי ההפעלה לוקח יותר זמן, כי מודל החיפוש נטען."
+          }
+        }
+      }
+    },
+    "The folder needs attention": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужно проверить папку"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נדרשת בדיקה של התיקייה"
+          }
+        }
+      }
+    },
+    "The index is not ready for a folder this large. Choose a smaller subfolder.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Индекс не готов к поиску по такой большой папке. Выберите подпапку поменьше."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "האינדקס אינו מוכן לחיפוש בתיקייה גדולה כל כך. יש לבחור תיקיית משנה קטנה יותר."
+          }
+        }
+      }
+    },
+    "The search did not work. Try again; if it keeps failing, restart Andantino.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск не сработал. Попробуйте ещё раз; если не поможет, перезапустите Andantino."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החיפוש לא הצליח. נסו שוב; אם זה חוזר, הפעילו מחדש את Andantino."
+          }
+        }
+      }
+    },
+    "The search engine is not responding. It may still be starting.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поисковый движок не отвечает. Возможно, он ещё запускается."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מנוע החיפוש לא מגיב. ייתכן שהוא עדיין עולה."
+          }
+        }
+      }
+    },
+    "The search engine stopped while starting. Click Try Again; if it stops again, the log says why.\nexit %lld · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поисковый движок остановился при запуске. Нажмите «Повторить»; если он снова остановится, причина записана в журнале.\nкод %1$lld · %2$@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מנוע החיפוש נעצר בזמן ההפעלה. לחצו „לנסות שוב”; אם הוא ייעצר שוב, הסיבה כתובה ביומן.\nקוד %1$lld · %2$@"
+          }
+        }
+      }
+    },
+    "These documents are close in meaning, but none clearly answers this.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эти документы близки по смыслу, но ни один не отвечает точно."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המסמכים האלה קרובים במשמעות, אבל אף אחד מהם לא עונה בבירור."
+          }
+        }
+      }
+    },
+    "This copy of Andantino has no search engine inside. Download Andantino again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этой копии Andantino нет поискового движка. Скачайте Andantino заново."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בעותק הזה של Andantino אין מנוע חיפוש. הורידו את Andantino מחדש."
+          }
+        }
+      }
+    },
+    "This document is no longer at %@. Add its folder again to refresh the results.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документа больше нет по адресу %@. Добавьте его папку заново, чтобы обновить результаты."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המסמך כבר לא נמצא ב‑%@. הוסיפו שוב את התיקייה שלו כדי לרענן את התוצאות."
+          }
+        }
+      }
+    },
+    "This folder is not ready to search": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск по этой папке пока недоступен"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החיפוש בתיקייה עדיין אינו זמין"
+          }
+        }
+      }
+    },
+    "This folder needs a first scan": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужна первая проверка папки"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נדרשת סריקה ראשונה של התיקייה"
+          }
+        }
+      }
+    },
+    "This source is no longer available. Rescan the folder and search again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источник недоступен. Проверьте папку заново и повторите поиск."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המקור אינו זמין. סרקו שוב את התיקייה ונסו לחפש מחדש."
+          }
+        }
+      }
+    },
+    "Try a name, a date, or a phrase from the document.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попробуйте имя, дату или фразу из документа."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נסו שם, תאריך או ביטוי מתוך המסמך."
+          }
+        }
+      }
+    },
+    "Try a name, an amount, or a phrase you remember.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попробуйте имя, сумму или фразу, которую помните."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נסו שם, סכום או ביטוי שזכור לכם."
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לנסות שוב"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить"
+          }
+        }
+      }
+    },
+    "Type what you remember: a name, an amount, a word from the letter. Russian, Hebrew and English documents are searched together, and a query typed in the wrong keyboard layout is understood.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напишите, что помните: имя, сумму, слово из письма. Документы на русском, иврите и английском ищутся вместе, а запрос, набранный не в той раскладке, тоже будет понят."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כתבו מה שאתם זוכרים: שם, סכום, מילה מתוך המכתב. מסמכים ברוסית, בעברית ובאנגלית נבדקים יחד, וגם חיפוש שהוקלד בפריסת מקלדת לא נכונה יובן."
+          }
+        }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неизвестно"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ידוע"
+          }
+        }
+      }
+    },
+    "Unsupported file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неподдерживаемый файл"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קובץ שאינו נתמך"
+          }
+        }
+      }
+    },
+    "Wait for this scan to finish.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дождитесь окончания проверки."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המתינו לסיום הסריקה."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
