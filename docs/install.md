@@ -4,15 +4,15 @@
 
 **Preview signing warning.** The app is signed locally (ad hoc), without Developer ID or Apple notarization. macOS rejected the staged app in Gatekeeper assessment and may block launch. A clean Mac launch has not been verified. Leave macOS security protections enabled. Stop if macOS reports damage, tampering or malware.
 
-## Download with the optional helper
+## One command in Terminal
 
-[Inspect install.sh](https://github.com/sipyourdrink-ltd/andantino-community/blob/662748f2e8856f13a3727ef1c3560681cbc911cb/install.sh). Use your browser’s **Save Link As…** on [the pinned script](https://raw.githubusercontent.com/sipyourdrink-ltd/andantino-community/662748f2e8856f13a3727ef1c3560681cbc911cb/install.sh). Save it as `install.sh` in Downloads. Leave 12 GiB free.
-
-In Terminal, run this line to verify the saved script before starting it.
+Leave **12 GiB** free. [Inspect install.sh](https://github.com/sipyourdrink-ltd/andantino-community/blob/662748f2e8856f13a3727ef1c3560681cbc911cb/install.sh). Copy the line below into Terminal on your Mac. It opens the [download](https://getandantino.com/install.sh) in your browser if `~/Downloads/install.sh` is missing. If asked, save it there within 90 seconds. The command checks the file against the published SHA-256 before running it.
 
 ```sh
-cd "$HOME/Downloads" && printf '%s  %s\n' 2beb780a8ea6c30abbf87ad6a85f17a4d8cdffb8484bdcdf0bb877dbfd4629d4 install.sh | /usr/bin/shasum -a 256 -c - && /bin/bash ./install.sh
+cd "$HOME/Downloads" && ( [ -e install.sh ] || /usr/bin/open https://getandantino.com/install.sh || exit 1; for n in {1..90}; do [ -s install.sh ] && break; /bin/sleep 1; done; [ -f install.sh ] && [ ! -L install.sh ] || { echo "Check Downloads for install.sh"; exit 1; }; printf '%s  %s\n' 2beb780a8ea6c30abbf87ad6a85f17a4d8cdffb8484bdcdf0bb877dbfd4629d4 install.sh | /usr/bin/shasum -a 256 -c - && /bin/bash ./install.sh )
 ```
+
+If you already saved the script from [Quick Install](https://getandantino.com/#quick-install), the same command verifies your copy. If verification fails, stop. Leave any existing file alone and use the manual instructions below in a new folder.
 
 Confirm the download. The helper checks both parts, joins them in `~/Downloads/Andantino-R5-Clean`, checks the DMG and offers to open it. Drag Andantino to Applications yourself. Stop if macOS blocks the app. The helper never launches it or changes MCP settings.
 
