@@ -1,17 +1,17 @@
 #!/bin/bash
-# Andantino Preview 0.2.0 (5). Download and verify the offline image.
+# Andantino Preview 0.2.0 (6). Download and verify the offline image.
 # Run a browser-saved copy with /bin/bash. Never pipe a download to a shell.
 set -euo pipefail
 umask 077
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C
 unset CDPATH
-base='https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.0-preview.5'
-image=Andantino-0.2.0-5-R5-Clean-Offline-ULMO.dmg
-size1=1180330050
-size2=1180330049
-sha1=0f9db1fca238bfa1a8c3a339c307565504a1349c9517a86d7bcf9ab829ce0206
-sha2=8d2f53bedd90c1d60922bcf260d17acd984c34592ace69197b01fab532aed88b
-whole=7192600115e881c4975249cfc6c5c47eeacb8235bdd7f60d0c73d568ab0c809b
+base='https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.0-preview.6'
+image=Andantino-0.2.0-6-OCR-Offline-ULMO.dmg
+size1=1183408772
+size2=1183408771
+sha1=c00c197126a3c0961b5edfaaf4f199179e1941cbcc7ff75140e9af6488cd3878
+sha2=424f174586ea706b702194ebd480897857937eee9a89767870b711bfb1940076
+whole=4c9829f1b643ad27f2cae56081d5cfad6cfbbdc5b097529aaa79d2caaf7190df
 guide=https://getandantino.com/#quick-install
 stop() { printf 'Stopped. %s\nManual Finder guide: %s\n' "$1" "$guide" >&2; exit 1; }
 check_app() {
@@ -59,14 +59,14 @@ check_app
 [[ -f "$0" && ! -L "$0" ]] || stop "Save the helper in your browser first."
 marker=$(origin "$0")
 [[ "$marker" =~ ^008[13]\;[[:xdigit:]]+\;[^\;]+\;[[:xdigit:]-]+$ ]] || stop "Unrecognized download marker. Keep macOS protections enabled."
-printf '%s\n' 'Andantino 0.2.0 Preview · 2.36 GB from GitHub · includes both models.' \
+printf '%s\n' 'Andantino 0.2.0 Preview · 2.37 GB from GitHub · includes both models and offline OCR.' \
   'Ad hoc signature, no Apple notarization. macOS may block this Preview.' \
   'This helper only downloads, verifies and offers to open the disk image.' \
   'It leaves your apps, documents and MCP settings alone.'
-read -r -p 'Download to ~/Downloads/Andantino-R5-Clean? [y/N] ' answer || exit 1
+read -r -p 'Download to ~/Downloads/Andantino-R6-OCR? [y/N] ' answer || exit 1
 [[ "$answer" == y || "$answer" == Y ]] || exit 0
 cd -P "$HOME/Downloads" || stop "Downloads folder unavailable."
-dir=Andantino-R5-Clean
+dir=Andantino-R6-OCR
 if [[ ! -e "$dir" && ! -L "$dir" ]]; then mkdir -m 700 "$dir"; fi
 [[ -d "$dir" && ! -L "$dir" && -O "$dir" && $(stat -f %Lp "$dir") == 700 ]] || stop "Expected a private download directory."
 cd -P "$dir"
