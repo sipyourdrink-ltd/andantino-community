@@ -26,6 +26,8 @@ SCHEMA_FIELDS = [
     "file_sha256",
     "mtime",
     "chunk_idx",
+    "ocr_page",
+    "ocr_revision",
     "heading_path",
     "text",
     "vector",
@@ -81,6 +83,8 @@ def _table(db, dim: int):
             pa.field("file_sha256", pa.string()),
             pa.field("mtime", pa.float64()),
             pa.field("chunk_idx", pa.int32()),
+            pa.field("ocr_page", pa.int32()),
+            pa.field("ocr_revision", pa.string()),
             pa.field("heading_path", pa.string()),
             pa.field("text", pa.string()),
             pa.field("vector", pa.list_(pa.float32(), dim)),
@@ -145,14 +149,41 @@ def index_substitution():
         return None
     return S.index_scrubber()
 
+def _index_key(sha: str, revision: str | None) -> str:
+    """Track derived content separately. Readiness still compares original file bytes."""
+    return f"{sha}/{revision}" if revision else sha
+
+
+def _chunks(text: str, title: str, row: dict | None):
+    """Keep the ordinary chunker, but never merge native and OCR page excerpts."""
+    pages = set((row or {}).get("ocr_pages") or ())
+    if not pages:
+        yield from K.chunk_markdown(text, title=title)
+        return
+    offset = index = 0
+    for number, body in enumerate(text.split("\f"), 1):
+        for chunk in K.chunk_markdown(body, title=title):
+            chunk.idx = index
+            chunk.start_line += offset
+            chunk.meta["ocr_page"] = number if number in pages else None
+            yield chunk
+            index += 1
+        # A form feed is a line break even when the page is empty.
+        offset += body.count("\n") + 1
+
+
 def load_have(tbl) -> tuple[dict[str, str], dict[str, int]]:
 
     have: dict[str, str] = {}
     rows: dict[str, int] = {}
     if tbl.count_rows():
-        for b in tbl.to_lance().to_batches(columns=["path", "file_sha256"]):
-            for p, s in zip(b.column("path").to_pylist(), b.column("file_sha256").to_pylist()):
-                have[p] = s
+        columns = ["path", "file_sha256"]
+        if "ocr_revision" in tbl.schema.names:
+            columns.append("ocr_revision")
+        for b in tbl.to_lance().to_batches(columns=columns):
+            for r in b.to_pylist():
+                p = r["path"]
+                have[p] = _index_key(r["file_sha256"], r.get("ocr_revision"))
                 rows[p] = rows.get(p, 0) + 1
     return have, rows
 
@@ -172,7 +203,7 @@ def plan_changes(kept_map: dict, have: dict[str, str], meta_by_path: dict[str, d
 
         if sp not in have:
             added.append((p, text, sha))
-        elif have[sp] != sha or only is not None:
+        elif have[sp] != _index_key(sha, meta_by_path.get(sp, {}).get("ocr_revision")) or only is not None:
             updated.append((p, text, sha))
     gone = ([p for p in have
              if p not in kept_map and p not in keep and is_walk_row(p, roots)]
@@ -246,7 +277,11 @@ def migrate_schema(db, tbl, dim: int, meta_by_path: dict[str, dict],
     import pyarrow as pa
 
     have_cols = set(tbl.schema.names)
-    if set(META_FIELDS) <= have_cols and not force:
+    # A relabel may refer to a newer harvest. Only a successful re-embedding
+    # can update OCR provenance, so carry existing values and backfill nulls.
+    ocr_fields = [pa.field("ocr_page", pa.int32()), pa.field("ocr_revision", pa.string())]
+    missing = [f for f in ocr_fields if f.name not in have_cols]
+    if not missing and set(META_FIELDS) <= have_cols and not force:
         return tbl, 0
     tmp = f"{K.TABLE}__migrating"
     if tmp in db.table_names():
@@ -254,6 +289,7 @@ def migrate_schema(db, tbl, dim: int, meta_by_path: dict[str, dict],
     schema = pa.schema(
         [tbl.schema.field(n) for n in tbl.schema.names]
         + [pa.field(f, pa.string()) for f in META_FIELDS if f not in have_cols]
+        + missing
     )
     new = db.create_table(tmp, schema=schema)
     moved = 0
@@ -265,6 +301,8 @@ def migrate_schema(db, tbl, dim: int, meta_by_path: dict[str, dict],
                 src = meta_by_path.setdefault(
                     rec["path"], _fallback_labels(rec["path"]))
             rec.update(_meta(src, clean))
+            for field in missing:
+                rec[field.name] = None
             if not rec.get("lang"):
                 rec["lang"] = K.detect_lang(rec.get("text") or "")
             if not rec.get("root"):
@@ -394,7 +432,12 @@ def main() -> int:
             if r.get("tier") in ("bulk",):
                 text = text[:BULK_HEAD_CHARS]
             kept.append((Path(r["path"]), text))
-            meta_by_path.setdefault(r["path"], r)
+            # Labels may come from a separate manifest, but provenance always
+            # belongs to the exact cache read above.
+            src = meta_by_path.setdefault(r["path"], r)
+            if src is not r:
+                for key in ("sha256", "ocr_pages", "ocr_revision"):
+                    src[key] = r.get(key)
         t_scan = time.time() - t0
         print(f"manifest: {len(kept)} indexable files ({len(excluded)} cache-missing) "
               f"({t_scan:.1f}s)")
@@ -421,7 +464,7 @@ def main() -> int:
             print(f"  {p}  [{rules}]")
         nchunks = 0
         for p, text in kept:
-            nchunks += len(K.chunk_markdown(text, title=p.stem.replace("-", " ")))
+            nchunks += sum(1 for _ in _chunks(text, p.stem.replace("-", " "), meta_by_path.get(str(p))))
         print(f"would embed ~{nchunks} chunks from {len(kept)} files")
 
         have: dict[str, str] = {}
@@ -562,6 +605,7 @@ def main() -> int:
         rows_added += len(ready)
         buffer = [r for r in buffer if r["path"] not in done]
 
+    has_ocr_fields = "ocr_revision" in tbl.schema.names and "ocr_page" in tbl.schema.names
     for n, (p, text, sha) in enumerate(changed, 1):
         if str(p) in have:
             tbl.delete(f"path = {sql_str(str(p))}")
@@ -576,7 +620,10 @@ def main() -> int:
         if not meta["lang"]:
             meta["lang"] = K.detect_lang(text)
         n_file = 0
-        for c in K.chunk_markdown(text, title=title):
+        for c in _chunks(text, title, mrow):
+            if has_ocr_fields:
+                meta["ocr_page"] = c.meta.get("ocr_page")
+                meta["ocr_revision"] = (mrow or {}).get("ocr_revision")
             if K.chunk_is_dirty(c.text):
                 chunks_dropped += 1
                 continue

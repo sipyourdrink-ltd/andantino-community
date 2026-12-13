@@ -13,6 +13,7 @@
 		1D9C4E8C2050B8C124511260 /* FolderPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AEC3C3BF2B79879B1122809 /* FolderPicker.swift */; };
 		266FA31AAA7C6AB7AE1F11FA /* SourcePDFView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42DFE122ADB0D003DD9CECED /* SourcePDFView.swift */; };
 		2AC77755EDFA3362436FDB07 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E981E8F0D6E07BF75DC8023 /* APIClient.swift */; };
+		2AF3B935BFAB46F2D54FC288 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9A66CEFDDB756CB87A14018 /* main.swift */; };
 		34156CA7E432CDE1AD302F8F /* ResultRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E41A3984A4693B3055469A7 /* ResultRow.swift */; };
 		42E8DDBABE475ED3846F558B /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98A8D6C891222CFE97CAC04 /* Engine.swift */; };
 		654425ACEB811B789434A8D7 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4B4773F7CDFDEAC1C0A924F /* Models.swift */; };
@@ -20,9 +21,34 @@
 		A3431DF6B379E2C15848F891 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9925D38F3BA5C1B3989BF4E9 /* SearchView.swift */; };
 		CF35341DDB02DA7DED45BE55 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB34ACDE3C4E34C85F1E8B37 /* Theme.swift */; };
 		D20055490050734DB3C3229A /* AndantinoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A89AFFAAFB40463CF994C2EA /* AndantinoApp.swift */; };
+		D9379E3588AB6965477CF5AA /* AndantinoOCR in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 4251E778E5CCEAE9CDE86DDE /* AndantinoOCR */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		E54A16E40CE9096B8688709B /* SearchViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27E7E4425CB0616ACE67AD12 /* SearchViewModel.swift */; };
 		FBB8E1B553573F630F0A4CDB /* SearchNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10F89E55DC4FBFC3346F4A5F /* SearchNotice.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C31692CD57AB3915BEB3377F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 439208554A6424082B695690 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BB8408D4478C1FE3BDE67F7E;
+			remoteInfo = AndantinoOCR;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		2AC550F5DBAD57B70CF67C3D /* Embed Dependencies */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				D9379E3588AB6965477CF5AA /* AndantinoOCR in Embed Dependencies */,
+			);
+			name = "Embed Dependencies";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		0E981E8F0D6E07BF75DC8023 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
@@ -30,6 +56,7 @@
 		12975EA7CFD7B3B03EDB759B /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		27E7E4425CB0616ACE67AD12 /* SearchViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchViewModel.swift; sourceTree = "<group>"; };
 		3AEC3C3BF2B79879B1122809 /* FolderPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderPicker.swift; sourceTree = "<group>"; };
+		4251E778E5CCEAE9CDE86DDE /* AndantinoOCR */ = {isa = PBXFileReference; includeInIndex = 0; path = AndantinoOCR; sourceTree = BUILT_PRODUCTS_DIR; };
 		42DFE122ADB0D003DD9CECED /* SourcePDFView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourcePDFView.swift; sourceTree = "<group>"; };
 		7C3E3AB7B72DFED0E07DD539 /* Andantino.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Andantino.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9925D38F3BA5C1B3989BF4E9 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
@@ -39,6 +66,7 @@
 		B26FACF1AAB027D158C8CE9F /* LibraryReadinessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryReadinessView.swift; sourceTree = "<group>"; };
 		BB34ACDE3C4E34C85F1E8B37 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		C98A8D6C891222CFE97CAC04 /* Engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
+		C9A66CEFDDB756CB87A14018 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		DC0CB04D26483A4AF1885FC8 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		F4B4773F7CDFDEAC1C0A924F /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -56,10 +84,19 @@
 		9D20BDFF442F26B3DA257E15 = {
 			isa = PBXGroup;
 			children = (
+				BD1D8C18F6D72CF5DCFB4FF2 /* OCR */,
 				2AB9E38025C1987E08A484BD /* Resources */,
 				C2B76F9EB25AD1A8489B1980 /* Sources */,
 				C541534012AC99A8AEFDD512 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		BD1D8C18F6D72CF5DCFB4FF2 /* OCR */ = {
+			isa = PBXGroup;
+			children = (
+				C9A66CEFDDB756CB87A14018 /* main.swift */,
+			);
+			path = OCR;
 			sourceTree = "<group>";
 		};
 		C2B76F9EB25AD1A8489B1980 /* Sources */ = {
@@ -88,6 +125,7 @@
 			isa = PBXGroup;
 			children = (
 				7C3E3AB7B72DFED0E07DD539 /* Andantino.app */,
+				4251E778E5CCEAE9CDE86DDE /* AndantinoOCR */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -101,10 +139,12 @@
 			buildPhases = (
 				607A330C0470E3EE69A42EF0 /* Sources */,
 				BA64F055C7D288D8EE98C602 /* Resources */,
+				2AC550F5DBAD57B70CF67C3D /* Embed Dependencies */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				94647A8B08071BF4F8DDBCDD /* PBXTargetDependency */,
 			);
 			name = Andantino;
 			packageProductDependencies = (
@@ -112,6 +152,23 @@
 			productName = Andantino;
 			productReference = 7C3E3AB7B72DFED0E07DD539 /* Andantino.app */;
 			productType = "com.apple.product-type.application";
+		};
+		BB8408D4478C1FE3BDE67F7E /* AndantinoOCR */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E41763774B6A24EE2DC30641 /* Build configuration list for PBXNativeTarget "AndantinoOCR" */;
+			buildPhases = (
+				4236A19F0B7C372448CCCCA6 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AndantinoOCR;
+			packageProductDependencies = (
+			);
+			productName = AndantinoOCR;
+			productReference = 4251E778E5CCEAE9CDE86DDE /* AndantinoOCR */;
+			productType = "com.apple.product-type.tool";
 		};
 /* End PBXNativeTarget section */
 
@@ -141,6 +198,7 @@
 			projectRoot = "";
 			targets = (
 				86DDE5A5F985F46211120F45 /* Andantino */,
+				BB8408D4478C1FE3BDE67F7E /* AndantinoOCR */,
 			);
 		};
 /* End PBXProject section */
@@ -157,6 +215,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		4236A19F0B7C372448CCCCA6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2AF3B935BFAB46F2D54FC288 /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		607A330C0470E3EE69A42EF0 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -180,7 +246,48 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		94647A8B08071BF4F8DDBCDD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BB8408D4478C1FE3BDE67F7E /* AndantinoOCR */;
+			targetProxy = C31692CD57AB3915BEB3377F /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		6D4266D82A314BAC1C5B4BBC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.sipyourdrink.andantino.ocr;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		6D6DAC38CA95FA49F7CBAF52 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.sipyourdrink.andantino.ocr;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 		87AEC3FC40FF2B21E1DB5CC0 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -366,6 +473,15 @@
 			buildConfigurations = (
 				87AEC3FC40FF2B21E1DB5CC0 /* Debug */,
 				E9F4F7B4E95B824956719C44 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E41763774B6A24EE2DC30641 /* Build configuration list for PBXNativeTarget "AndantinoOCR" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6D4266D82A314BAC1C5B4BBC /* Debug */,
+				6D6DAC38CA95FA49F7CBAF52 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

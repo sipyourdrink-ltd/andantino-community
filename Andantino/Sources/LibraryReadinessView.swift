@@ -24,8 +24,9 @@ struct LibraryReadinessView: View {
         online && !indexing && current?.permitsSearch == true
     }
 
-    private var needsOCR: Bool {
+    private var hasUnreadableScans: Bool {
         current?.skipped.contains { $0.reason == "no-text-layer" && $0.count > 0 } == true
+            || current?.scopeNotes?.contains("partial-ocr") == true
     }
 
     var body: some View {
@@ -75,7 +76,7 @@ struct LibraryReadinessView: View {
                 } else if indexing {
                     ProgressView().controlSize(.small)
                     Text("Wait for this scan to finish.")
-                } else if needsOCR || !canSearch {
+                } else if hasUnreadableScans || !canSearch {
                     Button("Rescan Folder", action: rescan)
                         .buttonStyle(.borderedProminent)
                         .disabled(!online)
@@ -142,8 +143,8 @@ struct LibraryReadinessView: View {
                 Text("Source check: \(sourceCheck.checkedAt.formatted(date: .abbreviated, time: .shortened))")
             }
             Text("Counts cover supported files in this folder. Hidden and unsupported files are outside the scan.")
-            if needsOCR {
-                Text("Apply OCR to PDFs without selectable text, then rescan this folder.")
+            if hasUnreadableScans {
+                Text("Some PDF pages were blank or unreadable. Check the scans if text is missing.")
             }
         }
         .font(.callout)
@@ -160,7 +161,7 @@ struct LibraryReadinessView: View {
 
     private func reason(_ code: String) -> LocalizedStringKey {
         switch code {
-        case "no-text-layer": "Needs OCR"
+        case "no-text-layer": "No readable text"
         case "duplicate": "Duplicate"
         case "access", "unreadable": "Could not read file"
         case "unsupported": "Unsupported file"

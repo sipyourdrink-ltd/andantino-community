@@ -151,7 +151,7 @@ struct SearchView: View {
             ContentUnavailableView {
                 BrandHeading(artwork: .owl, title: Text("Add the folder with your documents"))
             } description: {
-                Text("Choose a folder to search on this Mac. PDF scans without selectable text need OCR first.")
+                Text("Choose a folder. Andantino automatically recognizes text in scanned PDFs on this Mac.")
             } actions: {
                 Button("Add Folder…") { showFolderPicker = true }
                     .buttonStyle(.borderedProminent)
@@ -308,8 +308,9 @@ struct SearchView: View {
             return
         }
         if url.pathExtension.lowercased() == "pdf" {
-            let match = hit.matchedLine(grounding: vm.grounding, translation: vm.translation)
-            sourceSelection = SourceSelection(url: url, quote: match?.text, folder: folder)
+            let quote = hit.ocrPage == nil
+                ? hit.matchedLine(grounding: vm.grounding, translation: vm.translation)?.text : nil
+            sourceSelection = SourceSelection(url: url, quote: quote, folder: folder, ocrPage: hit.ocrPage)
         } else {
             previewURL = hit.fileURL
         }

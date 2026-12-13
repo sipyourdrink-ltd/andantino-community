@@ -153,8 +153,8 @@ def _report_pdf_skips(manifest: Path) -> None:
             else:
                 other = True
     if empty:
-        message = (f"PDFs skipped: {empty}. No selectable text on the pages checked. "
-                   "Run OCR on scanned pages and try again.")
+        message = (f"PDFs skipped: {empty}. No readable text on the pages checked. "
+                   "Try a clearer copy or a searchable PDF.")
         if not other:
             raise NoSelectableText(message)
         print(message, file=sys.stderr, flush=True)

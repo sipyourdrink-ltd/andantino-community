@@ -18,6 +18,8 @@ Remember paying a security deposit, but forgot which file has the receipt? Searc
 
 [See which documents you can search](docs/install.md#what-can-i-search) · PDF, Word, rich text, HTML, Markdown and plain text.
 
+**Scanned PDFs.** The current Preview needs a searchable text layer. The [next version](docs/ocr-build.md) reads scanned pages locally with Apple Vision and Tesseract. Open the original page to check the result.
+
 ## Try the offline Preview
 
 **0.2.0 (5) · Apple Silicon · macOS 15+ · 2.36 GB**

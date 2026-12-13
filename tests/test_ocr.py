@@ -1,0 +1,120 @@
+"""No user data, Vision service, network or language files needed."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import call, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
+with patch.dict(os.environ, {"KB_ROOT": tempfile.gettempdir()}):
+    import kb_harvest as harvest
+    import kb_ocr as ocr
+
+
+class PageTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.path = self.root / "sample.pdf"
+        self.path.write_bytes(b"fixture")
+        self.cache = self.root / "cache"
+        self.sha = harvest.K.sha256_file(self.path)
+        self.enterContext(patch.object(ocr, "HELPER", self.path))
+        self.enterContext(patch.object(ocr, "LANG_DATA", self.root))
+
+    def enrich(self, text="", note="no-text-layer", count="1", tier="full"):
+        return ocr.enrich(self.path, text, note, count, tier, self.cache, self.sha)
+
+    def test_no_guessing_and_native_text_untouched(self):
+        with patch.object(ocr, "recognize") as scan:
+            for text, note, count in [
+                ("one\ftwo", "pdfkit", "2"), ("one\f", "pdftotext", "1"),
+                ("", "pdf-encrypted", "1"), ("", "pdf-unreadable", "1"),
+                ("", "no-text-layer", "0"), ("", "no-text-layer", "unknown"),
+                ("", "no-text-layer", "121"), ("one\f", "pdfkit", "3"),
+            ]:
+                self.assertEqual(self.enrich(text, note, count), (text, {}))
+            with patch.object(ocr, "HELPER", self.root / "missing"):
+                self.assertEqual(self.enrich(), ("", {}))
+            scan.assert_not_called()
+
+    def test_mixed_pages_pdfkit_and_poppler(self):
+        for source, note in [("native\n\f\flast", "pdfkit"), ("native\n\f\flast\f", "pdftotext")]:
+            with patch.object(ocr, "recognize", return_value=("one\ftwo", "vision")) as scan:
+                text, meta = self.enrich(source, note, "3")
+                self.assertEqual(text, "native\n\fone\ntwo\flast")
+                self.assertEqual(meta["ocr_pages"], [2])
+                self.assertEqual(meta["ocr_engines"], {"2": "vision"})
+                scan.assert_called_once_with(self.path, 2)
+
+    def test_library_limit_and_incomplete_pages_retry(self):
+        with patch.object(ocr, "recognize", side_effect=[("", ""), ("two", "vision")]) as scan:
+            text, meta = self.enrich(count="452", tier="library")
+            self.assertEqual(scan.call_args_list, [call(self.path, 1), call(self.path, 2)])
+            self.assertEqual(text, "\ftwo")
+            self.assertEqual(meta["ocr_unread"], 1)
+            ocr.store(self.cache, self.sha, "library", text, meta)
+            self.assertIsNone(ocr._cached(self.cache, self.sha, "library"))
+
+    def test_partial_mixed_document_keeps_native_text_and_warns(self):
+        import kb_readiness as readiness
+
+        with patch.object(ocr, "recognize", return_value=("", "")):
+            text, meta = self.enrich("native\f", "pdfkit", "2")
+        self.assertEqual(text, "native\f")
+        self.assertEqual(meta, {"ocr_unread": 1})
+        files = {str(self.path): readiness.Candidate(self.sha, None, True)}
+        report = readiness.complete(self.root, files, set(files), None).payload
+        self.assertEqual(report["ready"], 1)
+        self.assertIn("partial-ocr", report["scope_notes"])
+
+    def test_cache_reuses_success_and_rejects_damaged_text(self):
+        with patch.object(ocr, "recognize", return_value=("words", "vision")) as scan:
+            text, meta = self.enrich()
+            dest = ocr.store(self.cache, self.sha, "full", text, meta)
+            self.assertEqual(self.enrich(), (text, meta))
+            self.assertEqual(scan.call_count, 1)
+            self.assertIsNone(ocr._cached(self.cache, self.sha, "library"))
+            dest.write_text("broken", encoding="utf-8")
+            self.assertEqual(self.enrich(), (text, meta))
+            self.assertEqual(scan.call_count, 2)
+            ocr.store(self.cache, self.sha, "full", text, meta)
+            self.assertEqual(dest.read_text(encoding="utf-8"), text)
+
+    def test_normal_exclusion_check_precedes_persistence(self):
+        row = dict(path=str(self.path), kind="pdf", size=7, detected_by="fixture")
+        self.enterContext(patch.object(harvest, "CACHE", self.cache))
+        self.enterContext(patch.object(harvest.K, "pdf_meta", return_value={"pages": "1"}))
+        self.enterContext(patch.object(harvest.K, "extract_any", return_value=("", "no-text-layer")))
+        self.enterContext(patch.object(ocr, "recognize", return_value=("exclude this", "vision")))
+        with patch.object(harvest.K, "file_verdict", return_value=("exclude", [])) as check:
+            result = harvest._one(row)
+            check.assert_called_once_with("exclude this")
+            self.assertTrue(result["skip"].startswith("credential-sweep"))
+            self.assertNotIn("cache", result)
+            self.assertFalse(self.cache.exists())
+
+    def test_timeout_blank_and_vision_without_language_files(self):
+        with patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("test", 12)):
+            self.assertEqual(self.enrich(), ("", {}))
+        with patch.object(ocr, "_run", return_value=b"0\nOrchard") as run:
+            self.assertEqual(ocr.recognize(self.path, 1), ("Orchard", "vision"))
+            self.assertEqual(run.call_count, 1)
+
+    def test_other_scripts_and_rotation(self):
+        for lang in ("eng", "rus", "heb"):
+            (self.root / f"{lang}.traineddata").touch()
+        for candidate in ["Отгрузка", "חשבונית"]:
+            with patch.object(ocr, "_run", side_effect=[b"90\nABC", b"frame", candidate.encode()]) as run:
+                self.assertEqual(ocr.recognize(self.path, 1), (candidate, "tesseract"))
+                self.assertEqual(run.call_args_list[1].args[0][1], "gray90")
+        with patch.object(ocr, "_run", side_effect=[b"", b"frame", b"Other"]):
+            self.assertEqual(ocr.recognize(self.path, 1), ("Other", "tesseract"))
+
+
+if __name__ == "__main__":
+    unittest.main()
