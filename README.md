@@ -24,7 +24,7 @@ Remember paying a security deposit, but forgot which file has the receipt? Searc
 
 **0.2.0 (5) · Apple Silicon · macOS 15+ · 2.36 GB**
 
-1. [Download both parts and verify the DMG](docs/install.md). Both search models come with the app.
+1. [Use the download helper or join both parts manually](docs/install.md). Both search models come with the app.
 2. Download [two sample PDFs](docs/examples) to an empty folder. Choose **Add Folder…** and wait for indexing to finish.
 3. Search for **Nectarine**, then choose **Preview Source**. The survey starts at sunrise on Thursday, on page 2 of *Bulletin.pdf*.
 

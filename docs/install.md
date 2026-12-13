@@ -4,7 +4,24 @@
 
 **Preview signing warning.** The app is signed locally (ad hoc), without Developer ID or Apple notarization. macOS rejected the staged app in Gatekeeper assessment and may block launch. A clean Mac launch has not been verified. Leave macOS security protections enabled. Stop if macOS reports damage, tampering or malware.
 
-## Download and verify both parts
+## Download with the optional helper
+
+[Inspect install.sh](https://github.com/sipyourdrink-ltd/andantino-community/blob/662748f2e8856f13a3727ef1c3560681cbc911cb/install.sh). Use your browser’s **Save Link As…** on [the pinned script](https://raw.githubusercontent.com/sipyourdrink-ltd/andantino-community/662748f2e8856f13a3727ef1c3560681cbc911cb/install.sh). Save it as `install.sh` in Downloads. Leave 12 GiB free.
+
+In Terminal, run this line to verify the saved script before starting it.
+
+```sh
+cd "$HOME/Downloads" && printf '%s  %s\n' 2beb780a8ea6c30abbf87ad6a85f17a4d8cdffb8484bdcdf0bb877dbfd4629d4 install.sh | /usr/bin/shasum -a 256 -c - && /bin/bash ./install.sh
+```
+
+Confirm the download. The helper checks both parts, joins them in `~/Downloads/Andantino-R5-Clean`, checks the DMG and offers to open it. Drag Andantino to Applications yourself. Stop if macOS blocks the app. The helper never launches it or changes MCP settings.
+
+- After an interrupted transfer, rerun the same saved script. Keep both partial files in place.
+- A crash can leave a download lock. If the lock persists, use the manual steps in a fresh folder.
+- The helper copies the browser quarantine marker from the saved script to the assembled image. If the marker is absent, unrecognized or different, stop and use the manual steps. Avoid re-downloading the helper during a transfer.
+- If Andantino already exists in either standard Applications folder, the helper stops. Do not replace an existing copy.
+
+## Download and verify both parts manually
 
 1. Use your browser to download **both** [part01](https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.0-preview.5/Andantino-0.2.0-5-R5-Clean-Offline-ULMO.dmg.part01) and [part02](https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.0-preview.5/Andantino-0.2.0-5-R5-Clean-Offline-ULMO.dmg.part02) into the same folder. Keep the original filenames. Allow at least 12 GB of free space for the parts, assembled image and app, plus space for your index.
 2. In Terminal, change to that folder and run this block. It checks both parts, joins them, verifies the image and preserves the browser quarantine marker. Stop if any step fails.
