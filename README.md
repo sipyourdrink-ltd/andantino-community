@@ -1,5 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://getandantino.com/media/andantino-preview/header-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://getandantino.com/media/andantino-preview/header-light.svg">
   <img alt="Andantino — ask a question, get the line from your own document." src="https://getandantino.com/media/andantino-preview/header-light.svg" width="100%">
 </picture>
 
