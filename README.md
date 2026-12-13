@@ -1,9 +1,7 @@
-<p align="center">
-  <a href="https://getandantino.com/"><img src="https://getandantino.com/mark.svg" alt="Andantino" width="82" height="82"></a>
-</p>
-
-<h1 align="center">Andantino</h1>
-<p align="center">Ask a question, get the line from your own document.<br><strong>macOS 15+ &nbsp; · &nbsp; Apple Silicon &nbsp; · &nbsp; Offline search</strong></p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://getandantino.com/media/andantino-preview/header-dark.svg">
+  <img alt="Andantino — ask a question, get the line from your own document." src="https://getandantino.com/media/andantino-preview/header-light.svg" width="100%">
+</picture>
 
 <p align="center">
   <strong><a href="https://getandantino.com/#quick-install">Download for Mac</a></strong> &nbsp; · &nbsp;
@@ -12,7 +10,7 @@
   <a href="docs/build.md">Build from source</a>
 </p>
 
-## Search your documents on your Mac
+# Search your documents on your Mac
 
 Remember paying a security deposit, but forgot which file has the receipt? Search for **security deposit**. Andantino highlights the matching passage, shows the filename and takes you back to the source.
 
