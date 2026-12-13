@@ -29,7 +29,7 @@ test -n "$marker" &&
 
 ## Find your first quote
 
-Open **Folders…** → **Add Folder** and select a new folder containing two fictional text PDFs. Put the sentence “The Nectarine survey will begin at sunrise on Thursday at the western lake.” on page 2 of one PDF. Wait for indexing to finish. Search for `Nectarine`, then choose **Preview Source** and compare the quote with page 2.
+Save the [two fictional PDFs](examples) to a new folder. Open **Folders…** → **Add Folder** and select that folder. Wait for indexing to finish. Search for `Nectarine`, then choose **Preview Source** and compare the quote with page 2.
 
 If the result is empty, confirm that you selected the right folder and that you can select and copy the text from the PDF. Apply OCR to scans before indexing them again.
 

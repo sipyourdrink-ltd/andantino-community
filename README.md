@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong><a href="https://getandantino.com/#quick-install">Download for Mac</a></strong> &nbsp; · &nbsp;
-  <a href="https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.0-preview.5">Release notes</a> &nbsp; · &nbsp;
+  <a href="https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.0-preview.5">0.2.0 Preview</a> &nbsp; · &nbsp;
   <a href="docs/mcp.md">Connect an AI agent</a> &nbsp; · &nbsp;
   <a href="docs/build.md">Build from source</a>
 </p>
@@ -26,8 +26,8 @@ Remember paying a security deposit, but forgot which file has the receipt? Searc
 **0.2.0 (5) · Apple Silicon · macOS 15+ · 2.36 GB**
 
 1. [Download both parts and verify the DMG](docs/install.md). Both search models come with the app.
-2. Choose **Add Folder…** and let Andantino index two test PDFs with selectable text. Scans need OCR first.
-3. Search for a phrase, then choose **Preview Source** to check the quote on the page.
+2. Download [two sample PDFs](docs/examples) to an empty folder. Choose **Add Folder…** and wait for indexing to finish.
+3. Search for **Nectarine**, then choose **Preview Source**. The survey starts at sunrise on Thursday, on page 2 of *Bulletin.pdf*.
 
 > [!IMPORTANT]
 > This Preview uses an ad hoc signature. It has no Apple Developer ID or notarization. Gatekeeper rejected the staged app, and macOS may block launch. Keep security protections enabled. A clean Mac launch remains unconfirmed.
