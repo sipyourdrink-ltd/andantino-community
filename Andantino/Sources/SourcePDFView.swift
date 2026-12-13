@@ -6,6 +6,12 @@ struct SourceSelection: Identifiable {
     let url: URL
     let quote: String?
     let folder: URL
+    let ocrPage: Int?
+
+    func scanIndex(pageCount: Int) -> Int? {
+        guard let ocrPage, ocrPage > 0, ocrPage <= pageCount else { return nil }
+        return ocrPage - 1
+    }
 }
 
 enum PDFSourcePageMatch {
@@ -45,7 +51,9 @@ struct SourcePDFView: View {
                         .font(.headline)
                         .textSelection(.enabled)
                         .accessibilityAddTraits(.isHeader)
-                    if let matchedPage {
+                    if let document, let scan = source.scanIndex(pageCount: document.pageCount) {
+                        Text("OCR · page \(scan + 1). Check the text against the scan.")
+                    } else if let matchedPage {
                         Text("Matched text on page \(matchedPage + 1)")
                     } else if document != nil {
                         Text("Matched page unavailable. You can browse this PDF.")
@@ -86,16 +94,23 @@ struct SourcePDFView: View {
         .task(id: source.id) {
             let url = source.url
             let quote = source.quote
-            let page = await Task.detached(priority: .userInitiated) {
-                PDFDocument(url: url).flatMap { PDFSourcePageMatch.page(in: $0, for: quote) }
-            }.value
+            // A native page elsewhere in a mixed PDF may repeat the OCR snippet.
+            // Never use that coincidence to claim the scanned page was verified.
+            var nativePage: Int?
+            if source.ocrPage == nil, let quote {
+                nativePage = await Task.detached(priority: .userInitiated) {
+                    PDFDocument(url: url).flatMap { PDFSourcePageMatch.page(in: $0, for: quote) }
+                }.value
+            }
             guard !Task.isCancelled else { return }
             let opened = PDFDocument(url: url)
+            let count = opened?.pageCount ?? 0
+            let page = nativePage.flatMap { (0..<count).contains($0) ? $0 : nil }
             document = opened
             matchedPage = page
-            shownPage = page ?? 0
+            shownPage = source.scanIndex(pageCount: count) ?? page ?? 0
             loadFinished = true
-            let outcome: SourceCheck.Outcome = if (opened?.pageCount ?? 0) == 0 {
+            let outcome: SourceCheck.Outcome = if count == 0 {
                 .unavailable
             } else if let page {
                 .pageVerified(page + 1)

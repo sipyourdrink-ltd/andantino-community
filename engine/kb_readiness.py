@@ -28,6 +28,7 @@ _MAX_FILTER_FILES = 1500
 class Candidate:
     sha: str | None
     skip: str | None
+    incomplete_ocr: bool = False
 
 
 @dataclass(frozen=True)
@@ -96,7 +97,7 @@ def observed_files(kb_root: Path, folder: Path) -> dict[str, Candidate]:
         sha = row.get("sha256")
         if str(path) in files or (skip is None and not _digest(sha)):
             raise ValueError("untrustworthy harvest identity")
-        files[str(path)] = Candidate(sha if _digest(sha) else None, skip)
+        files[str(path)] = Candidate(sha if _digest(sha) else None, skip, bool(row.get("ocr_unread")))
 
     for row in _rows(harvest / "manifest.jsonl"):
         reason = row.get("skip")
@@ -148,7 +149,9 @@ def complete(folder: Path, files: dict[str, Candidate], indexed: set[str],
     else:
         scope_notes.append("no-prior-scan")
     if skipped["no-text-layer"]:
-        scope_notes.append("ocr-required")
+        scope_notes.append("no-readable-text")
+    if any(files[path].incomplete_ocr for path in indexed if path in files):
+        scope_notes.append("partial-ocr")
     if not files:
         scope_notes.append("no-eligible-files")
     payload = {

@@ -12,6 +12,8 @@ This source snapshot includes the Swift client, local search engine, translation
 
 ## Offline resources
 
+For the next build, [prepare the offline OCR resources](ocr-build.md) before signing. The Xcode target embeds the native Apple Vision helper. The offline runtime also needs the Tesseract binding and English, Russian and Hebrew language files.
+
 The engine scripts live in Contents/Resources/engine. Runtime dependencies are listed in [requirements-app.txt](../engine/requirements-app.txt). The packaged runtime uses CPython 3.11 on arm64. The optional translation helper requires the macOS 26 Translation framework and an installed language pair.
 
 The distributed model revisions are [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3/tree/5617a9f61b028005a4858fdac845db406aefb181) and [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3/tree/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e). No user documents are needed to obtain them.

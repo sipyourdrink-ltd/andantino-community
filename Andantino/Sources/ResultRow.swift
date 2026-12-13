@@ -91,11 +91,19 @@ struct ResultRow: View {
             Text(verbatim: "·").accessibilityHidden(true)
             Text(hit.folderName)
                 .lineLimit(1)
-            if let match, match.hasTermMatch {
+            if let page = hit.ocrPage {
+                Text(verbatim: "·").accessibilityHidden(true)
+                if page > 0 {
+                    Text("OCR · page \(page)").monospacedDigit()
+                } else {
+                    Text(verbatim: "OCR")
+                }
+            } else if let match, match.hasTermMatch {
                 Text(verbatim: "·").accessibilityHidden(true)
                 Text("line \(match.fileLine)")
                     .monospacedDigit()
-            } else if match != nil {
+            }
+            if let match, !match.hasTermMatch {
                 Text(verbatim: "·").accessibilityHidden(true)
                 Text("similar in meaning")
             }

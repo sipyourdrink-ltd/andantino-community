@@ -12,6 +12,8 @@ struct SearchHit: Codable, Identifiable, Sendable {
     let text: String?
     let score: Double
     let startLine: Int?
+    /// One-based location from OCR, never a verified PDF text match.
+    let ocrPage: Int?
     /// The reranker band of this hit; nil from an engine that does not report it.
     var match: MatchConfidence?
     /// The document's language as the engine detected it: "ru", "he", "en".
@@ -20,12 +22,13 @@ struct SearchHit: Codable, Identifiable, Sendable {
     var id: String { path + String(startLine ?? 0) + String(score) }
 
     init(path: String, headingPath: String?, text: String?, score: Double, startLine: Int?,
-         match: MatchConfidence? = nil, lang: String? = nil) {
+         match: MatchConfidence? = nil, lang: String? = nil, ocrPage: Int? = nil) {
         self.path = path
         self.headingPath = headingPath
         self.text = text
         self.score = score
         self.startLine = startLine
+        self.ocrPage = ocrPage
         self.match = match
         self.lang = lang
     }
@@ -176,6 +179,7 @@ struct SearchHit: Codable, Identifiable, Sendable {
         case text
         case score
         case startLine = "start_line"
+        case ocrPage = "ocr_page"
         case match
         case lang
     }
@@ -187,6 +191,7 @@ struct SearchHit: Codable, Identifiable, Sendable {
         text = try c.decodeIfPresent(String.self, forKey: .text)
         score = try c.decode(Double.self, forKey: .score)
         startLine = try c.decodeIfPresent(Int.self, forKey: .startLine)
+        ocrPage = try c.decodeIfPresent(Int.self, forKey: .ocrPage)
         // An unknown band from a newer engine reads as "not reported", not as an error.
         match = (try? c.decodeIfPresent(String.self, forKey: .match)).flatMap { $0.flatMap(MatchConfidence.init) }
         lang = try c.decodeIfPresent(String.self, forKey: .lang)

@@ -22,6 +22,7 @@ if __name__ == "__main__":
     kb_runtime.kb_root_from_argv()
 
 import kb_common as K
+import kb_ocr
 
 HARVEST = K.KB_ROOT / "harvest"
 CANDIDATES = HARVEST / "candidates.jsonl"
@@ -365,6 +366,11 @@ def _one(row: dict) -> dict:
     out["tier"] = tier
 
     text, note = K.extract_any(p, kind, tier)
+    ocr = {}
+    if kind == "pdf":
+        text, ocr = kb_ocr.enrich(p, text, note, out["pdf_pages"], tier, CACHE, sha)
+        if ocr.get("ocr_pages"):
+            note = "ocr" if note == "no-text-layer" else f"{note}+ocr"
     out["detected_by"] = f"{out['detected_by']}|{note}"
     if not text.strip():
         out["skip"] = note if note != "read" else "empty-after-extract"
@@ -390,10 +396,17 @@ def _one(row: dict) -> dict:
     out["sensitivity"] = _sensitivity(row["path"], text)
     if EXPORT_PATH_RE.search(row["path"]):
         out["origin"] = "export"
-    dest = CACHE / sha[:2] / f"{sha}.txt"
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    if not dest.exists():
-        dest.write_text(text, encoding="utf-8")
+    if ocr.get("ocr_pages"):
+        ocr["ocr_revision"] = kb_ocr.revision(text, ocr["ocr_pages"])
+        dest = kb_ocr.store(CACHE, sha, tier, text, ocr)
+        out.update(ocr)
+    else:
+        if ocr.get("ocr_unread"):
+            out["ocr_unread"] = ocr["ocr_unread"]
+        dest = CACHE / sha[:2] / f"{sha}.txt"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if not dest.exists():
+            dest.write_text(text, encoding="utf-8")
     out["cache"] = str(dest)
 
     if out["sensitivity"] != "sensitive":

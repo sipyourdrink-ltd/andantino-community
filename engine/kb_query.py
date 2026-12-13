@@ -161,6 +161,8 @@ def _cols(tbl) -> list[str]:
     have = set(tbl.schema.names)
     if "file_sha256" in have:
         base.append("file_sha256")
+    if "ocr_page" in have:
+        base.append("ocr_page")
     return base + [c for c in META_COLS if c in have]
 
 
@@ -196,6 +198,9 @@ def _rows(res, cols):
         # dense channel and `_score` the BM25 of the sparse one; both have to
         # be asked for by name, and dropping them left the ranker with nothing
         # but ranks to report.
+        page = r.get("ocr_page")
+        if type(page) is int and page > 0:
+            row["ocr_page"] = page
         dist = r.get("_distance")
         row["cosine"] = None if dist is None else round(1.0 - float(dist), 4)
         bm25 = r.get("_score")

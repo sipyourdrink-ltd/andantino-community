@@ -20,6 +20,15 @@ targets:
     sources:
       - path: Andantino/Sources
       - path: Andantino/Resources
+    dependencies:
+      - target: AndantinoOCR
+        link: false
+        embed: true
+        codeSign: true
+        removeHeaders: false
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sipyourdrink.andantino
@@ -36,3 +45,17 @@ targets:
         Release:
           ARCHS: arm64
 
+  AndantinoOCR:
+    type: tool
+    platform: macOS
+    sources:
+      - path: OCR/main.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sipyourdrink.andantino.ocr
+        SKIP_INSTALL: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_REQUIRED: "NO"
+      configs:
+        Release:
+          ARCHS: arm64

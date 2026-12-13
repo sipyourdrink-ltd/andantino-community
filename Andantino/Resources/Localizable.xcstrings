@@ -315,22 +315,6 @@
         }
       }
     },
-    "Apply OCR to PDFs without selectable text, then rescan this folder.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Распознайте текст в PDF без текстового слоя, затем проверьте папку заново."
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "בצעו OCR בקובצי PDF ללא טקסט ניתן לסימון, ואז סרקו שוב את התיקייה."
-          }
-        }
-      }
-    },
     "Best match": {
       "localizations": {
         "ru": {
@@ -407,22 +391,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "בחרו תיקייה כדי להתחיל."
-          }
-        }
-      }
-    },
-    "Choose a folder to search on this Mac. PDF scans without selectable text need OCR first.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выберите папку для поиска на этом Mac. Для PDF-сканов без выделяемого текста сначала нужен OCR."
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "בחרו תיקייה לחיפוש ב־Mac הזה. סריקות PDF ללא טקסט שניתן לסמן דורשות OCR תחילה."
           }
         }
       }
@@ -921,22 +889,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "הציטוט נמצא בעמוד %lld"
-          }
-        }
-      }
-    },
-    "Needs OCR": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Нужен OCR"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "נדרש OCR"
           }
         }
       }
@@ -2031,6 +1983,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "המתינו לסיום הסריקה."
+          }
+        }
+      }
+    },
+    "Choose a folder. Andantino automatically recognizes text in scanned PDFs on this Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder. Andantino automatically recognizes text in scanned PDFs on this Mac."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите папку. Andantino автоматически распознаёт текст в сканах PDF на этом Mac."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחרו תיקייה. Andantino מזהה טקסט בקובצי PDF סרוקים באופן אוטומטי ב‑Mac הזה."
+          }
+        }
+      }
+    },
+    "Some PDF pages were blank or unreadable. Check the scans if text is missing.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some PDF pages were blank or unreadable. Check the scans if text is missing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некоторые страницы PDF пусты или не читаются. Если текст не нашёлся, проверьте сканы."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חלק מעמודי ה־PDF ריקים או לא קריאים. אם חסר טקסט, כדאי לבדוק את הסריקות."
+          }
+        }
+      }
+    },
+    "No readable text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No readable text"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет читаемого текста"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין טקסט קריא"
+          }
+        }
+      }
+    },
+    "OCR · page %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR · page %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR · стр. %lld"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR · עמוד %lld"
+          }
+        }
+      }
+    },
+    "OCR · page %lld. Check the text against the scan.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR · page %lld. Check the text against the scan."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR · стр. %lld. Сверьте текст с оригиналом."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR · עמוד %lld. השוו את הטקסט לסריקה המקורית."
           }
         }
       }
