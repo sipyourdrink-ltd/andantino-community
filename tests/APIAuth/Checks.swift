@@ -101,7 +101,7 @@ private struct APIAuthChecks {
         signal.signal(signal.SIGUSR1, lambda *_: sys.exit(0))
         print("Serving KB search on http://127.0.0.1:43121", flush=True)
         signal.pause()
-        """
+        """#
         try script.write(to: temporary.appending(path: "kb_serve.py"), atomically: true, encoding: .utf8)
         let python = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "/usr/bin/python3"
         let pidFile = temporary.appending(path: "synthetic-child.pid")
