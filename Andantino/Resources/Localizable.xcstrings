@@ -1753,6 +1753,22 @@
         }
       }
     },
+    "The bundled Python runtime is incomplete or invalid. Reinstall Andantino.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенная среда Python установлена не полностью или повреждена. Переустановите Andantino."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סביבת Python המצורפת אינה מלאה או אינה תקינה. התקינו מחדש את Andantino."
+          }
+        }
+      }
+    },
     "The search did not work. Try again; if it keeps failing, restart Andantino.": {
       "localizations": {
         "ru": {

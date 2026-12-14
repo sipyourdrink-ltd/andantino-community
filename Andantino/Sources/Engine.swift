@@ -17,6 +17,42 @@ struct EngineRuntime: Equatable, Sendable {
     }
 }
 
+/// One engine process and its native client share this capability in memory.
+/// A stopped or exited process invalidates every client that retained it.
+final class EngineCredential: @unchecked Sendable {
+    private let lock = NSLock()
+    private var token: String?
+
+    init() {
+        token = SymmetricKey(size: .bits256).withUnsafeBytes { bytes in
+            bytes.map { String(format: "%02x", $0) }.joined()
+        }
+    }
+
+    var authorizationValue: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return token.map { "Bearer \($0)" }
+    }
+
+    var bootstrapLine: Data? {
+        lock.lock()
+        defer { lock.unlock() }
+        return token.map { Data(($0 + "\n").utf8) }
+    }
+
+    func invalidate() {
+        lock.lock()
+        defer { lock.unlock() }
+        token = nil
+    }
+}
+
+struct EngineConnection: Sendable {
+    let port: Int
+    let credential: EngineCredential
+}
+
 enum EngineState: Equatable, Sendable {
     case starting
     /// First launch, or the engine's requirements changed: building the runtime.
@@ -27,6 +63,7 @@ enum EngineState: Equatable, Sendable {
 
 enum EngineError: Error, LocalizedError, Equatable {
     case notBundled
+    case invalidBundledRuntime
     case setupFailed(step: String, status: Int32, log: String)
     case exited(status: Int32, log: String)
 
@@ -36,6 +73,8 @@ enum EngineError: Error, LocalizedError, Equatable {
         // the step, exit status and log path someone helping them will ask for.
         case .notBundled:
             String(localized: "This copy of Andantino has no search engine inside. Download Andantino again.")
+        case .invalidBundledRuntime:
+            String(localized: "The bundled Python runtime is incomplete or invalid. Reinstall Andantino.")
         case .setupFailed(let step, let status, let log):
             String(localized: "Search could not be set up. The first launch downloads its parts, so check the internet connection and click Try Again.\n\(step) · exit \(Int(status)) · \(log)")
         case .exited(let status, let log):
@@ -97,6 +136,7 @@ final class Engine {
     let appSupport: URL
     private var process: Process?
     private var serverLog: FileHandle?
+    private var credential: EngineCredential?
 
     init(appSupport: URL = Engine.defaultAppSupport) {
         self.appSupport = appSupport
@@ -117,18 +157,8 @@ final class Engine {
         guard let resources else { throw EngineError.notBundled }
         let engine = resources.appending(path: "engine", directoryHint: .isDirectory)
 
-        // Frozen runtime: build-dmg.sh merges a complete Python installation
-        // (interpreter + all dependencies) into Resources/runtime/python/ and
-        // writes the relative path to the binary in Resources/runtime/python-bin.
-        // No venv, no symlinks — works after the app moves to any path.
-        let bundledRuntime = resources.appending(path: "runtime", directoryHint: .isDirectory)
-        let pythonBinPointer = bundledRuntime.appending(path: "python-bin")
-        if let rel = try? String(contentsOf: pythonBinPointer, encoding: .utf8)
-            .trimmingCharacters(in: .whitespacesAndNewlines) {
-            let bundledPython = bundledRuntime.appending(path: rel)
-            if FileManager.default.fileExists(atPath: bundledPython.path(percentEncoded: false)) {
-                return EngineRuntime(python: bundledPython, engineDir: engine, setup: nil)
-            }
+        if let python = try bundledInterpreter(in: resources) {
+            return EngineRuntime(python: python, engineDir: engine, setup: nil)
         }
 
         // Fallback: build on first launch (legacy / dev builds without freeze).
@@ -143,10 +173,51 @@ final class Engine {
                          pythonInstallDir: runtime.appending(path: "python", directoryHint: .isDirectory)))
     }
 
+    /// Only a build without Resources/runtime uses the legacy installer.
+    nonisolated private static func bundledInterpreter(in resources: URL) throws -> URL? {
+        let files = FileManager.default
+        // Resolve the app's installation location, then check each component
+        // without a trailing slash so attributesOfItem reports links as links.
+        func child(_ parent: URL, _ name: String, _ type: FileAttributeType = .typeDirectory) throws -> URL {
+            let url = parent.appending(component: name, directoryHint: .notDirectory)
+            guard let attributes = try? files.attributesOfItem(atPath: url.path(percentEncoded: false)),
+                  attributes[.type] as? FileAttributeType == type else {
+                throw EngineError.invalidBundledRuntime
+            }
+            return url
+        }
+
+        let contents = resources.deletingLastPathComponent()
+        let app = contents.deletingLastPathComponent().resolvingSymlinksInPath()
+        let root = try child(child(app, contents.lastPathComponent), resources.lastPathComponent)
+        guard let entries = try? files.contentsOfDirectory(atPath: root.path(percentEncoded: false)) else {
+            throw EngineError.invalidBundledRuntime
+        }
+        guard entries.contains("runtime") else { return nil }
+
+        let runtime = try child(root, "runtime")
+        let manifest = try child(runtime, "python-bin", .typeRegular)
+        // The packager writes one relative path. Only the numeric patch varies.
+        let layout = #/python/cpython-3\.11\.(0|[1-9][0-9]*)-macos-aarch64-none/bin/python3\.11\n?/#
+        guard let text = try? String(contentsOf: manifest, encoding: .utf8),
+              let match = text.wholeMatch(of: layout), let patch = UInt(match.1) else {
+            throw EngineError.invalidBundledRuntime
+        }
+        let python = try child(runtime, "python")
+        let distribution = try child(python, "cpython-3.11.\(patch)-macos-aarch64-none")
+        let bin = try child(distribution, "bin")
+        let executable = try child(bin, "python3.11", .typeRegular)
+        guard files.isExecutableFile(atPath: executable.path(percentEncoded: false)) else {
+            throw EngineError.invalidBundledRuntime
+        }
+        return executable
+    }
+
     /// The port from kb_serve's first stdout line.
     nonisolated static func port(fromLine line: String) -> Int? {
         guard let match = line.firstMatch(of: #/http://127\.0\.0\.1:(\d+)/#) else { return nil }
-        return Int(match.1)
+        guard let port = Int(match.1), (1...65535).contains(port) else { return nil }
+        return port
     }
 
     nonisolated static func digest(of file: URL) throws -> String {
@@ -177,9 +248,10 @@ final class Engine {
 
     // MARK: - Lifecycle
 
-    /// Builds the runtime when needed, starts the server and returns its port.
-    func start(onInstall: () -> Void = {}) async throws -> Int {
-        var environment = ProcessInfo.processInfo.environment
+    /// Builds the runtime when needed and starts one authenticated local session.
+    func start(environment suppliedEnvironment: [String: String]? = nil,
+               onInstall: () -> Void = {}) async throws -> EngineConnection {
+        var environment = suppliedEnvironment ?? ProcessInfo.processInfo.environment
         for key in Self.overrideKeys where environment[key] == nil {
             environment[key] = UserDefaults.standard.string(forKey: key)
         }
@@ -199,7 +271,8 @@ final class Engine {
         let server = Process()
         server.executableURL = runtime.python
         server.arguments = [runtime.engineDir.appending(path: "kb_serve.py").path(percentEncoded: false),
-                            "--port", "0", "--kb-root", kbRoot.path(percentEncoded: false)]
+                            "--port", "0", "--kb-root", kbRoot.path(percentEncoded: false),
+                            "--auth-stdin"]
         var child = Self.childEnvironment(environment)
         let hub = runtime.engineDir.deletingLastPathComponent().appending(path: "models")
         if FileManager.default.fileExists(atPath: hub.path(percentEncoded: false)) {
@@ -209,18 +282,42 @@ final class Engine {
             child["PYTHONDONTWRITEBYTECODE"] = "1"
         }
         server.environment = child
+        let credential = EngineCredential()
+        let input = Pipe()
+        defer {
+            try? input.fileHandleForReading.close()
+            try? input.fileHandleForWriting.close()
+        }
+        guard let bootstrap = credential.bootstrapLine else {
+            throw EngineError.exited(status: -1, log: logURL.path(percentEncoded: false))
+        }
+        // Preload a short, private pipe before starting the child. No credential
+        // appears in process arguments, the environment, stdout or engine.log.
+        try input.fileHandleForWriting.write(contentsOf: bootstrap)
+        try input.fileHandleForWriting.close()
+        server.standardInput = input
         let stdout = Pipe()
         server.standardOutput = stdout
         let serverLog = try openLog()
         server.standardError = serverLog
         self.serverLog = serverLog
-        try server.run()
+        self.credential = credential
+        server.terminationHandler = { _ in credential.invalidate() }
+        do {
+            try server.run()
+        } catch {
+            stop()
+            throw error
+        }
         process = server
 
-        if let line = await Self.firstLine(of: stdout.fileHandleForReading), let port = Self.port(fromLine: line) {
-            return port
+        if let line = await Self.firstLine(of: stdout.fileHandleForReading),
+           let port = Self.port(fromLine: line), process === server, server.isRunning,
+           credential.authorizationValue != nil {
+            return EngineConnection(port: port, credential: credential)
         }
-        stop()
+        if process === server { stop() }
+        credential.invalidate()
         throw EngineError.exited(status: server.isRunning ? -1 : server.terminationStatus,
                                  log: logURL.path(percentEncoded: false))
     }
@@ -244,6 +341,8 @@ final class Engine {
     }
 
     func stop() {
+        credential?.invalidate()
+        credential = nil
         if let process, process.isRunning { process.terminate() }
         process = nil
         try? serverLog?.close()
