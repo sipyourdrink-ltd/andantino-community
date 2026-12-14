@@ -15,12 +15,20 @@ HERE = Path(__file__).resolve().parent
 # Ensure kb_query.py is discoverable
 sys.path.insert(0, str(HERE))
 
-if __name__ == "__main__":
-    # `--kb-root` has to be exported before kb_common computes its paths; the
-    # kb_query, kb_harvest and kb_index children inherit it from the environment.
-    import kb_runtime  # noqa: E402
 
-    kb_runtime.kb_root_from_argv()
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="KB Search Demo HTTP Server")
+    parser.add_argument("--port", type=int, default=8787,
+                        help="Port to bind the server to; 0 picks a free one.")
+    parser.add_argument("--kb-root", help="absolute index directory (overrides KB_ROOT, "
+                        "required for POST /api/index)")
+    return parser
+
+
+if __name__ == "__main__":
+    import kb_runtime
+
+    _cli_args = kb_runtime.parse_cli_args(_parser())
 
 import kb_common as K  # noqa: E402
 import kb_readiness  # noqa: E402
@@ -672,13 +680,9 @@ class KBQueryHandler(BaseHTTPRequestHandler):
         # Suppress noisy log messages unless debugging
         pass
 
-def main():
-    parser = argparse.ArgumentParser(description="KB Search Demo HTTP Server")
-    parser.add_argument("--port", type=int, default=8787,
-                        help="Port to bind the server to; 0 picks a free one.")
-    parser.add_argument("--kb-root",
-                        help="absolute index directory; required for POST /api/index")
-    args = parser.parse_args()
+def main(args: argparse.Namespace | None = None):
+    if args is None:
+        args = _parser().parse_args()
 
     global INDEX
     if args.kb_root:
@@ -699,4 +703,4 @@ def main():
         httpd.server_close()
 
 if __name__ == "__main__":
-    main()
+    main(_cli_args)

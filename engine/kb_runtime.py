@@ -20,6 +20,7 @@ nothing crashes; `status()` names the modules so a health call can report them.
 
 from __future__ import annotations
 
+import argparse
 import os
 import site
 import sys
@@ -78,26 +79,18 @@ def status() -> dict:
     }
 
 
-def kb_root_from_argv(argv: list[str] | None = None) -> str | None:
-    """Export `--kb-root DIR` as KB_ROOT before kb_common computes its paths.
+def parse_cli_args(parser: argparse.ArgumentParser) -> argparse.Namespace:
+    """Handle help before selecting an index. Call before importing kb_common.
 
-    kb_common reads KB_ROOT once, at import, so an entry script calls this
-    before importing it. The variable is inherited by every child process the
-    script spawns (the server's kb_query, kb_harvest and kb_index runs), so
-    they all land on the same root. Returns the absolute root, or None when
-    the flag is absent or has no value (argparse then reports the error).
+    kb_common binds paths at import. Export a supplied --kb-root so the
+    server's child processes inherit the same index.
     """
-    args = sys.argv[1:] if argv is None else argv
-    for i, a in enumerate(args):
-        if a == "--kb-root":
-            if i + 1 >= len(args):
-                return None
-            val = args[i + 1]
-        elif a.startswith("--kb-root="):
-            val = a.split("=", 1)[1]
-        else:
-            continue
-        root = os.path.abspath(os.path.expanduser(val))
-        os.environ["KB_ROOT"] = root
-        return root
-    return None
+    args = parser.parse_args()
+    flag = getattr(args, "kb_root", None)
+    root = flag if flag is not None else os.environ.get("KB_ROOT", "")
+    if not os.path.isabs(root):
+        option = "--kb-root" if flag is not None else "KB_ROOT"
+        parser.error(f"{option} must be an absolute index directory")
+    if flag is not None:
+        os.environ["KB_ROOT"] = os.path.normpath(flag)
+    return args

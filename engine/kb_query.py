@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Hybrid query against the local knowledge base.
 
-    .venv-kb/bin/python scripts/kb/kb_query.py "что осталось по бэкапам"
-    .venv-kb/bin/python scripts/kb/kb_query.py -k 15 --mode vector "merge queue"
-    .venv-kb/bin/python scripts/kb/kb_query.py --json "ждёт владельца"
+    export KB_ROOT=/absolute/path/to/index
+    python3 engine/kb_query.py "что осталось по бэкапам"
+    python3 engine/kb_query.py -k 15 --mode vector "merge queue"
+    python3 engine/kb_query.py --json "ждёт владельца"
 
 Fusion is Reciprocal Rank Fusion over the dense list and the FTS list, which is
 what the estate's own RAG notes recommend when no weighting has been tuned:
@@ -34,6 +35,38 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+
+def _parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        description="Search an existing index. Set KB_ROOT to its absolute directory.",
+    )
+    ap.add_argument("query", nargs="+")
+    ap.add_argument("-k", type=int, default=10)
+    ap.add_argument("--mode", default="hybrid", choices=["hybrid", "vector", "fts"])
+    ap.add_argument("--where", help="LanceDB SQL filter, e.g. \"domain = 'research'\"")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--compact", action="store_true",
+                    help="one line per hit: path:line - snippet")
+    ap.add_argument("--per-chunk", action="store_true",
+                    help="do not collapse several chunks of one file into one hit")
+    ap.add_argument("--collapse", default="path", choices=["path", "content", "none"],
+                    help="one hit per file path (default), per distinct content "
+                         "(folds two copies of the same bytes), or no collapsing")
+    ap.add_argument("--chars", type=int, default=260)
+    ap.add_argument("--no-rerank", action="store_true",
+                    help="skip the cross-encoder stage (faster, much worse "
+                         "ordering, and no honest \"nothing here answers this\")")
+    ap.add_argument("--no-xlang", action="store_true",
+                    help="do not also search with an on-device English translation "
+                         "of a non-English query (same as KB_XLANG=0)")
+    return ap
+
+
+if __name__ == "__main__":
+    import kb_runtime
+
+    _cli_args = kb_runtime.parse_cli_args(_parser())
 
 import kb_common as K  # noqa: E402
 
@@ -701,28 +734,9 @@ def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
     return out, ({"lang": pair[1], "text": translated} if pair and translated else None)
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("query", nargs="+")
-    ap.add_argument("-k", type=int, default=10)
-    ap.add_argument("--mode", default="hybrid", choices=["hybrid", "vector", "fts"])
-    ap.add_argument("--where", help="LanceDB SQL filter, e.g. \"domain = 'research'\"")
-    ap.add_argument("--json", action="store_true")
-    ap.add_argument("--compact", action="store_true",
-                    help="one line per hit: path:line - snippet")
-    ap.add_argument("--per-chunk", action="store_true",
-                    help="do not collapse several chunks of one file into one hit")
-    ap.add_argument("--collapse", default="path", choices=["path", "content", "none"],
-                    help="one hit per file path (default), per distinct content "
-                         "(folds two copies of the same bytes), or no collapsing")
-    ap.add_argument("--chars", type=int, default=260)
-    ap.add_argument("--no-rerank", action="store_true",
-                    help="skip the cross-encoder stage (faster, much worse "
-                         "ordering, and no honest \"nothing here answers this\")")
-    ap.add_argument("--no-xlang", action="store_true",
-                    help="do not also search with an on-device English translation "
-                         "of a non-English query (same as KB_XLANG=0)")
-    args = ap.parse_args()
+def main(args: argparse.Namespace | None = None) -> int:
+    if args is None:
+        args = _parser().parse_args()
 
     tbl = open_table()
     q = " ".join(args.query)
@@ -774,4 +788,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(_cli_args))

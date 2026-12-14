@@ -12,11 +12,49 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-if __name__ == "__main__":
 
+def _parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--kb-root", help="absolute index directory (overrides KB_ROOT)")
+    ap.add_argument("--rebuild", action="store_true", help="drop the table first")
+    ap.add_argument("--backend", default="auto", choices=["auto", "ollama", "st"])
+    ap.add_argument("--batch", type=int, default=24)
+    ap.add_argument("--workers", type=int, default=1,
+                    help="concurrent embed requests (the local runner answers "
+                         "several at once; one stream leaves the GPU idle "
+                         "between batches)")
+    ap.add_argument("--root", action="append", help="override corpus roots")
+    ap.add_argument("--report", help="write a JSON report here")
+    ap.add_argument("--manifest", help="corpus from a harvest manifest (JSONL)")
+    ap.add_argument("--labels",
+                    help="manifest to take LABELS from (defaults to --manifest). "
+                         "Lets a small ingest slice still relabel the whole "
+                         "table from the full manifest.")
+    ap.add_argument("--relabel", action="store_true",
+                    help="rewrite the metadata columns of existing rows from "
+                         "--labels, reusing their vectors (no re-embedding)")
+    ap.add_argument("--only-paths",
+                    help="re-embed exactly the files listed here (one absolute "
+                         "path per line), hash unchanged or not; nothing else "
+                         "is touched and no stale rows are pruned")
+    ap.add_argument("--allow-large-prune", action="store_true",
+                    help="allow a prune of more than 2 %% of the table or 500 rows "
+                         "(refused by default; look at --dry-run first)")
+    ap.add_argument("--allow-mixed-embedder", action="store_true",
+                    help="permit adding rows with a different embedder than the "
+                         "rows already in the table (almost never right)")
+    ap.add_argument("--fts-only", action="store_true",
+                    help="rebuild only the FTS index on the existing table, "
+                         "using KB_FTS_LANG; no corpus walk, no embedding, "
+                         "no prune, no ANN step")
+    return ap
+
+
+if __name__ == "__main__":
     import kb_runtime
 
-    kb_runtime.kb_root_from_argv()
+    _cli_args = kb_runtime.parse_cli_args(_parser())
 
 import kb_common as K
 import kb_scrub as S
@@ -366,42 +404,9 @@ def plan(roots=None):
         kept.append((path, text))
     return kept, excluded, dirty
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--kb-root", help="absolute index directory; exported as KB_ROOT for everything this run reads and writes")
-    ap.add_argument("--rebuild", action="store_true", help="drop the table first")
-    ap.add_argument("--backend", default="auto", choices=["auto", "ollama", "st"])
-    ap.add_argument("--batch", type=int, default=24)
-    ap.add_argument("--workers", type=int, default=1,
-                    help="concurrent embed requests (the local runner answers "
-                         "several at once; one stream leaves the GPU idle "
-                         "between batches)")
-    ap.add_argument("--root", action="append", help="override corpus roots")
-    ap.add_argument("--report", help="write a JSON report here")
-    ap.add_argument("--manifest", help="corpus from a harvest manifest (JSONL)")
-    ap.add_argument("--labels",
-                    help="manifest to take LABELS from (defaults to --manifest). "
-                         "Lets a small ingest slice still relabel the whole "
-                         "table from the full manifest.")
-    ap.add_argument("--relabel", action="store_true",
-                    help="rewrite the metadata columns of existing rows from "
-                         "--labels, reusing their vectors (no re-embedding)")
-    ap.add_argument("--only-paths",
-                    help="re-embed exactly the files listed here (one absolute "
-                         "path per line), hash unchanged or not; nothing else "
-                         "is touched and no stale rows are pruned")
-    ap.add_argument("--allow-large-prune", action="store_true",
-                    help="allow a prune of more than 2 %% of the table or 500 rows "
-                         "(refused by default; look at --dry-run first)")
-    ap.add_argument("--allow-mixed-embedder", action="store_true",
-                    help="permit adding rows with a different embedder than the "
-                         "rows already in the table (almost never right)")
-    ap.add_argument("--fts-only", action="store_true",
-                    help="rebuild only the FTS index on the existing table, "
-                         "using KB_FTS_LANG; no corpus walk, no embedding, "
-                         "no prune, no ANN step")
-    args = ap.parse_args()
+def main(args: argparse.Namespace | None = None) -> int:
+    if args is None:
+        args = _parser().parse_args()
 
     if args.fts_only:
         import lancedb
@@ -712,4 +717,4 @@ def main() -> int:
     return 0
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(_cli_args))
