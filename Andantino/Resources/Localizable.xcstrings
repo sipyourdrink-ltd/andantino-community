@@ -507,18 +507,24 @@
         }
       }
     },
-    "Counts cover supported files in this folder. Hidden and unsupported files are outside the scan.": {
+    "Counts cover supported files in this folder and its subfolders.": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counts cover supported files in this folder and its subfolders."
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В проверку входят поддерживаемые файлы этой папки. Скрытые файлы и неподдерживаемые форматы исключены."
+            "value": "Учитываются поддерживаемые файлы в этой папке и её подпапках."
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "הסריקה כוללת קבצים נתמכים בתיקייה הזו. קבצים מוסתרים ופורמטים שאינם נתמכים הוחרגו."
+            "value": "הספירה כוללת קבצים נתמכים בתיקייה הזו ובתיקיות המשנה שלה."
           }
         }
       }

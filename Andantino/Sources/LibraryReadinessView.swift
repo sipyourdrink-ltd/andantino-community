@@ -152,7 +152,7 @@ struct LibraryReadinessView: View {
             if let sourceCheck {
                 Text("Source check: \(sourceCheck.checkedAt.formatted(date: .abbreviated, time: .shortened))")
             }
-            Text("Counts cover supported files in this folder. Hidden and unsupported files are outside the scan.")
+            Text("Counts cover supported files in this folder and its subfolders.")
             if hasUnreadableScans {
                 Text("Some PDF pages were blank or unreadable. Check the scans if text is missing.")
             }
