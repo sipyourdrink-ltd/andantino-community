@@ -1,0 +1,103 @@
+"""Rescanning one folder must preserve retained rows and scope search to the latest scan."""
+
+from contextlib import redirect_stdout
+import importlib.util
+from io import StringIO
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
+with patch.dict(os.environ, {"KB_ROOT": tempfile.gettempdir()}):
+    import kb_common as K
+    import kb_harvest as harvest
+    import kb_index as index
+    import kb_query as query
+    import kb_readiness as readiness
+    import kb_serve as serve
+
+
+@unittest.skipUnless(importlib.util.find_spec("lancedb"), "requires the app's LanceDB")
+class LibraryIndexTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.kb = self.root / "kb"
+        emb = SimpleNamespace(backend="test", name="test", dim=2, failed=0,
+                              encode=lambda texts: [[1.0, 0.0] for _ in texts])
+        self.enterContext(patch.multiple(K, LANCE_DIR=self.kb / "lance",
+                                         EMBEDDER_STAMP=self.kb / "model.json",
+                                         Embedder=lambda *args: emb))
+        self.enterContext(patch.object(index, "index_substitution", return_value=None))
+        self.enterContext(patch.object(harvest, "CACHE", self.kb / "harvest/text"))
+
+    def scan(self, folder):
+        previous = readiness.load(self.kb)
+        work = self.kb / "harvest"
+        candidates, manifest = work / "candidates.jsonl", work / "manifest.jsonl"
+        harvest.phase_walk([folder], work, candidates, work / "skipped.jsonl")
+        harvest.phase_extract(1, candidates, manifest)
+        harvest.phase_dedup([manifest], manifest)
+        harvest.phase_classify(time.time(), manifest)
+        harvest.phase_order(manifest, work / "manifest.ordered.jsonl")
+        command = serve.index_commands(folder, self.kb)[-1]
+        with patch.object(sys, "argv", command[1:]), redirect_stdout(StringIO()):
+            self.assertEqual(index.main(), 0)
+
+        files = readiness.observed_files(self.kb, folder)
+        _, approved = serve.document_readiness(self.kb, files)
+        readiness.save(self.kb, readiness.complete(folder, files, approved, previous))
+        return serve.IndexJob(self.kb)
+
+    def labels(self, path):
+        rows = query.open_table().to_arrow().to_pylist()
+        return [{key: row[key] for key in index.META_FIELDS} for row in rows if row["path"] == str(path)]
+
+    def test_scanning_another_folder_only_backfills_missing_labels(self):
+        first, second = self.root / "North", self.root / "South"
+        first.mkdir()
+        second.mkdir()
+        source = first / "orchard.txt"
+        source.write_text("Orchard sunrise in the northern valley.")
+        other = second / "orchard.txt"
+        other.write_text("Orchard harvest in the southern valley.")
+        self.scan(first)
+        original = self.labels(source)
+        self.assertTrue(original[0]["topic"])
+        # Simulate a retained index that predates one of the metadata columns.
+        self.assertEqual(original[0]["file_kind"], "txt")
+        query.open_table().drop_columns(["file_kind"])
+
+        job = self.scan(second)
+        self.assertIsNone(job.search_filter(str(first)))
+        where = job.search_filter(str(second))
+        self.assertTrue(where)
+        hits = query.search(query.open_table(), "orchard", mode="fts", where=where,
+                            rerank=False, xlang=False)
+        self.assertEqual([hit["path"] for hit in hits], [str(other)])
+        self.assertEqual(self.labels(source), original)
+
+    def test_rescan_excludes_removed_file_without_relabeling_it(self):
+        folder = self.root / "Orchard"
+        folder.mkdir()
+        apple, plum = folder / "apple.txt", folder / "plum.txt"
+        apple.write_text("The orchard has many apple trees.")
+        plum.write_text("The orchard has many plum trees.")
+        self.scan(folder)
+        original = self.labels(plum)
+        self.assertTrue(original[0]["topic"])
+
+        plum.unlink()
+        job = self.scan(folder)
+        report = job.readiness(str(folder))
+        self.assertEqual((report["ready"], report["total"], report["removed"]), (1, 1, 1))
+        where = job.search_filter(str(folder))
+        self.assertTrue(where)
+        counts = query.grounding(query.open_table(), "apple plum", where=where)
+        self.assertEqual(dict(counts), {"apple": 1, "plum": 0})
+        self.assertEqual(self.labels(plum), original)
