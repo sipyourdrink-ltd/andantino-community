@@ -15,11 +15,30 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-if __name__ == "__main__":
 
+def _parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--phase", required=True,
+                    choices=["walk", "extract", "dedup", "classify", "order",
+                             "resensitize"])
+    ap.add_argument("--in", dest="src", action="append",
+                    help="input JSONL (walk output for extract; manifests for dedup)")
+    ap.add_argument("--manifest-out", dest="dst",
+                    help="output JSONL (candidates for walk, manifest otherwise)")
+    ap.add_argument("--skip-out", help="walk: where to write the skip log")
+    ap.add_argument("--root", action="append", help="override harvest roots")
+    ap.add_argument("--jobs", type=int, default=6)
+    ap.add_argument("--kb-root", help="absolute index directory (overrides KB_ROOT)")
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--apply", action="store_true",
+                    help="resensitize: rewrite the manifest (default reports only)")
+    return ap
+
+
+if __name__ == "__main__":
     import kb_runtime
 
-    kb_runtime.kb_root_from_argv()
+    _cli_args = kb_runtime.parse_cli_args(_parser())
 
 import kb_common as K
 import kb_ocr
@@ -674,23 +693,9 @@ def phase_order(src: Path, dst: Path) -> dict:
         "band_third_party": sum(1 for r in out if _band(r) == 2),
     }
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--phase", required=True,
-                    choices=["walk", "extract", "dedup", "classify", "order",
-                             "resensitize"])
-    ap.add_argument("--in", dest="src", action="append",
-                    help="input JSONL (walk output for extract; manifests for dedup)")
-    ap.add_argument("--manifest-out", dest="dst",
-                    help="output JSONL (candidates for walk, manifest otherwise)")
-    ap.add_argument("--skip-out", help="walk: where to write the skip log")
-    ap.add_argument("--root", action="append", help="override harvest roots")
-    ap.add_argument("--jobs", type=int, default=6)
-    ap.add_argument("--kb-root", help="absolute index directory; exported as KB_ROOT for everything this run reads and writes")
-    ap.add_argument("--out", default=str(HARVEST))
-    ap.add_argument("--apply", action="store_true",
-                    help="resensitize: rewrite the manifest (default reports only)")
-    args = ap.parse_args()
+def main(args: argparse.Namespace | None = None) -> int:
+    if args is None:
+        args = _parser().parse_args()
 
     dst = Path(args.dst).expanduser() if args.dst else None
     srcs = [Path(s).expanduser() for s in (args.src or [])]
@@ -699,7 +704,7 @@ def main() -> int:
             raise ValueError("Select a library folder first")
         roots = [Path(r).expanduser().resolve() for r in args.root]
         print(json.dumps(
-            phase_walk(roots, Path(args.out), dst,
+            phase_walk(roots, args.out or HARVEST, dst,
                        Path(args.skip_out).expanduser() if args.skip_out else None),
             ensure_ascii=False))
     elif args.phase == "extract":
@@ -719,4 +724,4 @@ def main() -> int:
     return 0
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(_cli_args))

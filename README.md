@@ -18,6 +18,8 @@ Remember paying a security deposit, but forgot which file has the receipt? Searc
 
 [See which documents you can search](docs/install.md#what-can-i-search) · PDF, Word, rich text, HTML, Markdown and plain text.
 
+[Which folder is searchable and what stays on this Mac?](docs/local-data.md)
+
 **Scanned PDFs.** The [offline recognizer](docs/ocr-build.md) uses Apple Vision and Tesseract for PDF pages without readable text. It supports printed English, Russian and Hebrew. Rescan the folder after upgrading. Open the original page to check the result. [Try five fictional scans and mixed pages](docs/scans).
 
 ## Try the offline Preview
