@@ -1,5 +1,4 @@
 """Check the source version separately from the last published download."""
-import hashlib
 from pathlib import Path
 import plistlib
 import re
@@ -97,7 +96,6 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(f"{REPO}/blob/{tag}/install.sh", guide)
 
         version, _, preview = tag[1:].partition("-preview.")
-        helper = f"Andantino-Preview-{preview}.sh" if preview else f"Andantino-{version}.sh"
         if preview:
             self.assertTrue(fields["image"].startswith(f"Andantino-{version}-{preview}-"))
         else:
@@ -112,8 +110,21 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn(fields[f"sha{i}"] + " " + part, guide)
             self.assertTrue(0 < int(fields[f"size{i}"]) < 2**31)
         self.assertIn(fields["whole"] + " " + fields["image"], guide)
-        command = guide.split("```sh\n")[1].splitlines()[0]
-        self.assertTrue(any(f"/usr/bin/open {base}/{helper} " in command
-                            for base in ("https://getandantino.com", fields["base"])))
-        self.assertIn(hashlib.sha256(script).hexdigest() + " " + helper + " |", command)
-        self.assertTrue(command.endswith("/bin/bash ./" + helper + " )"))
+        if tag == "v0.2.0-preview.6":
+            # The browser helper in the original release has its own immutable
+            # hash. The current installer is free to change on main.
+            self.assertIn("94a63b62a3e2904ed39fbea507f6efcde405491f60e0ec4d2824d8905984f55d", guide)
+            self.assertEqual((fields["size1"], fields["size2"]), ("1183408772", "1183408771"))
+            self.assertEqual(fields["sha1"], "c00c197126a3c0961b5edfaaf4f199179e1941cbcc7ff75140e9af6488cd3878")
+            self.assertEqual(fields["sha2"], "424f174586ea706b702194ebd480897857937eee9a89767870b711bfb1940076")
+            self.assertEqual(fields["whole"], "4c9829f1b643ad27f2cae56081d5cfad6cfbbdc5b097529aaa79d2caaf7190df")
+
+    def test_primary_command_and_public_version(self):
+        command = "curl -fsSL https://raw.githubusercontent.com/sipyourdrink-ltd/andantino-community/main/install.sh | bash"
+        for name in ("README.md", "docs/install.md"):
+            text = (ROOT / name).read_text()
+            self.assertEqual(text.split("```sh\n")[1].splitlines()[0], command, name)
+            self.assertNotRegex(text, r"(?:\d+\.\d+\.\d+|Preview) \(\d+\)")
+            self.assertIn("0.2.0 Preview", text)
+            self.assertIn(VERSION, text)
+            self.assertIn("Gatekeeper rejected", text)

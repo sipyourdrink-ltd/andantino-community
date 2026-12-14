@@ -1,52 +1,46 @@
 # Install Andantino 0.2.0 Preview on Mac
 
-**Apple Silicon · macOS 15 or later · 2.37 GB.** Both local search models are included. You do not need Ollama, a separate model download or a cloud account to search.
+**Apple Silicon · macOS 15 or later · 2.37 GB download · 12 GiB free space.** Both search models and offline OCR are included. Local search needs no Ollama, separate model download or cloud account.
 
-**Preview signing warning.** The app is signed locally (ad hoc), without Developer ID or Apple notarization. macOS rejected the staged app in Gatekeeper assessment and may block launch. A clean Mac launch has not been verified. Leave macOS security protections enabled. Stop if macOS reports damage, tampering or malware.
+> [!IMPORTANT]
+> Gatekeeper rejected this ad hoc build in testing. It has no Developer ID or Apple notarization. A clean Mac launch is unconfirmed. Leave macOS protections enabled and stop on any security warning.
 
 ## One command in Terminal
 
-Leave **12 GiB** free. [Inspect install.sh](https://github.com/sipyourdrink-ltd/andantino-community/blob/v0.2.0-preview.6/install.sh). Copy the line below into Terminal on your Mac. It opens the [download](https://getandantino.com/Andantino-Preview-6.sh) in your browser if `~/Downloads/Andantino-Preview-6.sh` is missing. If asked, save it there within 90 seconds. The command checks the file against the published SHA-256 before running it.
+This runs the [current installer](../install.sh) from `main`. It downloads the published **0.2.0 Preview**. The **0.2.1** source on `main` has no published Mac download.
 
 ```sh
-cd "$HOME/Downloads" && ( [ -e Andantino-Preview-6.sh ] || /usr/bin/open https://getandantino.com/Andantino-Preview-6.sh || exit 1; for n in {1..90}; do [ -s Andantino-Preview-6.sh ] && break; /bin/sleep 1; done; [ -f Andantino-Preview-6.sh ] && [ ! -L Andantino-Preview-6.sh ] || { echo "Check Downloads for Andantino-Preview-6.sh"; exit 1; }; printf '%s  %s\n' 94a63b62a3e2904ed39fbea507f6efcde405491f60e0ec4d2824d8905984f55d Andantino-Preview-6.sh | /usr/bin/shasum -a 256 -c - && /bin/bash ./Andantino-Preview-6.sh )
+curl -fsSL https://raw.githubusercontent.com/sipyourdrink-ltd/andantino-community/main/install.sh | bash
 ```
 
-The versioned filename keeps the earlier installer separate. If you already saved the script from [Quick Install](https://getandantino.com/#quick-install), the same command verifies your copy. If verification fails, stop. Leave any existing file alone and use the manual instructions below in a new folder.
+Confirm with **y**. The installer verifies both parts and the assembled disk image in `~/Downloads/Andantino-R6-OCR`. It marks the image and the copied app for macOS quarantine. It checks the app contents, signature and Gatekeeper assessment before installing. If macOS refuses the app, the installer stops and keeps the verified image.
 
-Confirm the download. The helper checks both parts, joins them in `~/Downloads/Andantino-R6-OCR`, checks the DMG and offers to open it. Drag Andantino to Applications yourself. Stop if macOS blocks the app. The helper never launches it or changes MCP settings.
+- **Interrupted transfer?** Run the same command again. Leave partial files in place. If a checksum fails, stop and move the failed file aside before retrying.
+- **Already installed?** The installer stops if either Applications folder contains Andantino. It never replaces an app, touches your index or changes MCP settings.
+- **After a successful install**, open Andantino in Finder. It goes in `/Applications` when writable, otherwise in `~/Applications`. No administrator password is needed.
 
-- After an interrupted transfer, rerun the same saved script. Keep both partial files in place.
-- A crash can leave a download lock. If the lock persists, use the manual steps in a fresh folder.
-- The helper copies the browser quarantine marker from the saved script to the assembled image. If the marker is absent, unrecognized or different, stop and use the manual steps. Avoid re-downloading the helper during a transfer.
-- If Andantino already exists in either standard Applications folder, the helper stops. Do not replace an existing copy.
+## Download both parts manually
 
-## Download and verify both parts manually
+1. Create a fresh folder with `mkdir -m 700 ~/Downloads/Andantino-R6-OCR`. If it already exists, stop here and use the command above to resume.
+2. Save the [current installer](https://raw.githubusercontent.com/sipyourdrink-ltd/andantino-community/main/install.sh) there as `install.sh`. Review it in a text editor. Save [part01](https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.0-preview.6/Andantino-0.2.0-6-OCR-Offline-ULMO.dmg.part01) and [part02](https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.0-preview.6/Andantino-0.2.0-6-OCR-Offline-ULMO.dmg.part02) there with their original names.
+3. Run `/bin/bash ~/Downloads/Andantino-R6-OCR/install.sh` in Terminal. The installer uses your local parts, checks all three SHA-256 values and applies the same macOS checks as above.
 
-1. Use your browser to download **both** [part01](https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.0-preview.6/Andantino-0.2.0-6-OCR-Offline-ULMO.dmg.part01) and [part02](https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.0-preview.6/Andantino-0.2.0-6-OCR-Offline-ULMO.dmg.part02) into the same folder. Keep the original filenames. Allow at least 12 GiB of free space for the parts, assembled image and app, plus space for your index.
-2. In Terminal, change to that folder and run this block. It checks both parts, joins them, verifies the image and preserves the browser quarantine marker. Stop if any step fails.
+<details>
+<summary>Published SHA-256 checksums</summary>
 
-```sh
-printf '%s  %s\n' \
-  c00c197126a3c0961b5edfaaf4f199179e1941cbcc7ff75140e9af6488cd3878 Andantino-0.2.0-6-OCR-Offline-ULMO.dmg.part01 \
-  424f174586ea706b702194ebd480897857937eee9a89767870b711bfb1940076 Andantino-0.2.0-6-OCR-Offline-ULMO.dmg.part02 | /usr/bin/shasum -a 256 -c - &&
-(
-  set -C
-  /bin/cat Andantino-0.2.0-6-OCR-Offline-ULMO.dmg.part01 Andantino-0.2.0-6-OCR-Offline-ULMO.dmg.part02 > Andantino-0.2.0-6-OCR-Offline-ULMO.dmg
-) &&
-printf '%s  %s\n' 4c9829f1b643ad27f2cae56081d5cfad6cfbbdc5b097529aaa79d2caaf7190df Andantino-0.2.0-6-OCR-Offline-ULMO.dmg | /usr/bin/shasum -a 256 -c - &&
-marker=$(/usr/bin/xattr -px com.apple.quarantine Andantino-0.2.0-6-OCR-Offline-ULMO.dmg.part01) &&
-test -n "$marker" &&
-/usr/bin/xattr -wx com.apple.quarantine "$marker" Andantino-0.2.0-6-OCR-Offline-ULMO.dmg
+```text
+c00c197126a3c0961b5edfaaf4f199179e1941cbcc7ff75140e9af6488cd3878 Andantino-0.2.0-6-OCR-Offline-ULMO.dmg.part01
+424f174586ea706b702194ebd480897857937eee9a89767870b711bfb1940076 Andantino-0.2.0-6-OCR-Offline-ULMO.dmg.part02
+4c9829f1b643ad27f2cae56081d5cfad6cfbbdc5b097529aaa79d2caaf7190df Andantino-0.2.0-6-OCR-Offline-ULMO.dmg
 ```
 
-3. Open the assembled DMG in Finder and drag Andantino to the Applications shortcut. Try a folder with two fictional PDFs first. Preview (6) recognizes printed scans locally. Check the original before relying on a match.
+The [original browser helper](https://github.com/sipyourdrink-ltd/andantino-community/blob/v0.2.0-preview.6/install.sh) remains available with the release. Its SHA-256 is `94a63b62a3e2904ed39fbea507f6efcde405491f60e0ec4d2824d8905984f55d`. The current installer has different contents.
 
-**DMG SHA-256** `4c9829f1b643ad27f2cae56081d5cfad6cfbbdc5b097529aaa79d2caaf7190df`
+</details>
 
 ## What can I search?
 
-Preview (6) retrieved a matching passage from each of these file types in a small test library.
+The Preview retrieved a matching passage from each of these file types in a small test library.
 
 | Documents | Tested extensions |
 | --- | --- |
@@ -67,6 +61,6 @@ In a 21-file test library on an Apple Silicon Mac, 19 documents were indexed. Th
 
 Save the [two fictional PDFs](examples) to a new folder. Open **Folders…** → **Add Folder** and select that folder. Wait for indexing to finish. Search for `Nectarine`, then choose **Preview Source** and compare the quote with page 2.
 
-If the result is empty, check the selected folder and rescan. For a clear printed scan, try a distinctive word. On the test Mac, Preview (6) found the expected page for English, Russian and Hebrew scans and for pages 2–4 in a mixed PDF. A blank scan was skipped. Handwriting and noisy scans may fail.
+If the result is empty, check the selected folder and rescan. For a clear printed scan, try a distinctive word. On the test Mac, the Preview found the expected page for English, Russian and Hebrew scans and for pages 2–4 in a mixed PDF. A blank scan was skipped. Handwriting and noisy scans may fail.
 
 [Connect an AI agent](mcp.md) · [Release and checksums](https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.0-preview.6)

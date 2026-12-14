@@ -1,7 +1,7 @@
 <a href="https://getandantino.com/#gh-dark-mode-only"><img alt="Andantino — ask a question, get the line from your own document." src="https://getandantino.com/media/andantino-preview/header-dark.svg" width="100%"></a><a href="https://getandantino.com/#gh-light-mode-only"><img alt="Andantino — ask a question, get the line from your own document." src="https://getandantino.com/media/andantino-preview/header-light.svg" width="100%"></a>
 
 <p align="center">
-  <strong><a href="https://getandantino.com/#quick-install">Download for Mac</a></strong> &nbsp; · &nbsp;
+  <strong><a href="#install-on-mac">Download for Mac</a></strong> &nbsp; · &nbsp;
   <a href="https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.0-preview.6">0.2.0 Preview</a> &nbsp; · &nbsp;
   <a href="docs/mcp.md">Connect an AI agent</a> &nbsp; · &nbsp;
   <a href="docs/build.md">Build from source</a>
@@ -22,16 +22,22 @@ Remember paying a security deposit, but forgot which file has the receipt? Searc
 
 **Scanned PDFs.** The [offline recognizer](docs/ocr-build.md) uses Apple Vision and Tesseract for PDF pages without readable text. It supports printed English, Russian and Hebrew. Rescan the folder after upgrading. Open the original page to check the result. [Try five fictional scans and mixed pages](docs/scans).
 
-## Try the offline Preview
+## Install on Mac
 
-**0.2.0 (6) · Apple Silicon · macOS 15+ · 2.37 GB**
-
-1. [Use the download helper or join both parts manually](docs/install.md). Both search models come with the app.
-2. Download [two sample PDFs](docs/examples) to an empty folder. Choose **Add Folder…** and wait for indexing to finish.
-3. Search for **Nectarine**, then choose **Preview Source**. The survey starts at sunrise on Thursday, on page 2 of *Bulletin.pdf*.
+**0.2.0 Preview · Apple Silicon · macOS 15+ · 2.37 GB** including both search models and offline OCR. Allow 12 GiB of free space.
 
 > [!IMPORTANT]
-> This Preview uses an ad hoc signature. It has no Apple Developer ID or notarization. Gatekeeper rejected the staged app, and macOS may block launch. Keep security protections enabled. A clean Mac launch remains unconfirmed.
+> Gatekeeper rejected this Preview in testing. It has an ad hoc signature, no Developer ID and no Apple notarization. If your Mac blocks it, the installer stops and keeps the verified download. Leave macOS protections enabled. A clean Mac launch is unconfirmed.
+
+Run in Terminal and confirm the download.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/sipyourdrink-ltd/andantino-community/main/install.sh | bash
+```
+
+[Inspect the installer](install.sh) · [Manual download and checksums](docs/install.md#download-both-parts-manually)
+
+Once installed, save the [two sample PDFs](docs/examples) in an empty folder. Choose **Add Folder…**, wait for indexing, then search for **Nectarine**. Choose **Preview Source** to see that the survey starts at sunrise on Thursday, on page 2 of *Bulletin.pdf*.
 
 ## Connect an AI agent
 
@@ -45,6 +51,8 @@ Give your agent [the installation instructions](https://getandantino.com/llms.tx
 Start with fictional PDFs. A connected client may forward excerpts to its provider. Approve the folder and where its contents may go before using personal files.
 
 ## Explore the source
+
+The source on `main` is **0.2.1**. The published Mac download is **0.2.0 Preview**.
 
 [SwiftUI app](Andantino/Sources) · [Python engine](engine) · [MCP bridge](engine/andantino_bridge.py) · [Build guide](docs/build.md)
 
