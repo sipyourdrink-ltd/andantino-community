@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 _DIGEST = re.compile(r"[0-9a-f]{64}")
-_BOUNDS = ["eligible-files-only", "hidden-and-unsupported-excluded", "last-completed-scan"]
+_BOUNDS = ["eligible-files-only", "eligible-hidden-files-included", "last-completed-scan"]
 _SKIP_REASONS = {
     "archive-read-failed", "credential-sweep", "docx-read-failed", "duplicate", "empty",
     "empty-after-extract", "hash-error", "no-text-layer", "not-prose", "oversize",

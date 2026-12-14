@@ -25,7 +25,9 @@ final class SearchViewModel {
     /// keyboard layout did: the results are for `used`.
     var layoutFix: LayoutFix?
     var isSearching = false
-    var error: String?
+    private var errors = SearchErrors()
+    var error: String? { errors.message }
+    func dismissError() { errors.dismiss() }
     var serverOnline = false
     var docCount = 0
     var isIndexing = false
@@ -50,10 +52,15 @@ final class SearchViewModel {
         readinessBelongsToActiveFolder && readiness?.scopeTooLarge == true
     }
 
-    var canSearchActiveFolder: Bool {
-        guard !isSubmittingIndex, let folder = activeFolder, !pendingFolders.contains(folder) else { return false }
-        return serverOnline && !isIndexing && readinessBelongsToActiveFolder && readiness?.permitsSearch == true
+    private var idleReadiness: LibraryReadiness? {
+        guard serverOnline, !isSubmittingIndex, !isIndexing,
+              let folder = activeFolder, !pendingFolders.contains(folder),
+              readinessBelongsToActiveFolder else { return nil }
+        return readiness
     }
+
+    var canSearchActiveFolder: Bool { idleReadiness?.permitsSearch == true }
+    var activeFolderNeedsRescan: Bool { idleReadiness?.needsRescan == true }
 
     private var readinessBelongsToActiveFolder: Bool {
         guard let folder = activeFolder, let reported = readiness?.folder else { return false }
@@ -188,6 +195,7 @@ final class SearchViewModel {
 
     private func clearSearchResults() {
         invalidateSearch()
+        errors.clearMissingSource()
         results = []
         searchedQuery = nil
         layoutFix = nil
@@ -232,7 +240,7 @@ final class SearchViewModel {
             isIndexing = true  // a run is going; the status poll retries after it
         } catch {
             pendingFolders.removeAll { $0 == next }
-            self.error = error.localizedDescription
+            errors.engine = error.localizedDescription
         }
     }
 
@@ -269,7 +277,7 @@ final class SearchViewModel {
         let generation = searchGeneration
         isSearching = true
         searchStartedAt = Date()
-        error = nil
+        errors.engine = nil
         let request = Task { @MainActor in
             defer {
                 if generation == self.searchGeneration {
@@ -290,7 +298,7 @@ final class SearchViewModel {
             catch { return }
             guard let self, self.searchGeneration == generation, self.isSearching else { return }
             self.stopWaiting()
-            self.error = APIError.searchTimedOut.localizedDescription
+            self.errors.engine = APIError.searchTimedOut.localizedDescription
         }
         await withTaskCancellationHandler {
             await request.value
@@ -319,7 +327,7 @@ final class SearchViewModel {
             show(response, for: used, layoutFix: fix)
         } catch {
             guard canContinueSearch(generation, in: folder) else { return }
-            self.error = error.localizedDescription
+            errors.engine = error.localizedDescription
             results = []
             verdict = nil
             grounding = [:]
@@ -368,19 +376,25 @@ final class SearchViewModel {
 
     // MARK: - Documents
 
-    /// Opens the document in its default app; a file that moved since it was
-    /// indexed gets a message instead of a silent no-op.
-    func open(_ hit: SearchHit) {
-        guard authorizeSource(hit) else { return }
+    /// Open, Preview Source and Show in Finder all require the original file.
+    func checkSourceAvailability(_ hit: SearchHit) -> Bool {
+        guard let folder = activeFolder, authorizeSource(hit) else { return false }
         guard FileManager.default.fileExists(atPath: hit.path) else {
-            error = String(localized: "This document is no longer at \(hit.path). Add its folder again to refresh the results.")
-            return
+            recordSourceCheck(.unavailable, for: folder)
+            errors.missingSourcePath = hit.path
+            return false
         }
+        errors.clearMissingSource(ifMatching: hit.path)
+        return true
+    }
+
+    func open(_ hit: SearchHit) {
+        guard checkSourceAvailability(hit) else { return }
         NSWorkspace.shared.open(hit.fileURL)
     }
 
     func showInFinder(_ hit: SearchHit) {
-        guard authorizeSource(hit) else { return }
+        guard checkSourceAvailability(hit) else { return }
         NSWorkspace.shared.activateFileViewerSelecting([hit.fileURL])
     }
 
@@ -412,7 +426,7 @@ final class SearchViewModel {
             if s.error != reportedIndexError {
                 reportedIndexError = s.error
                 if let failure = s.error {
-                    error = String(localized: "A folder could not be indexed: \(failure)")
+                    errors.engine = String(localized: "A folder could not be indexed: \(failure)")
                 }
             }
         } catch {

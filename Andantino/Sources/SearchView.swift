@@ -181,12 +181,22 @@ struct SearchView: View {
             } else if vm.canSearchActiveFolder {
                 ready
             } else {
+                let needsRescan = vm.activeFolderNeedsRescan
                 ContentUnavailableView {
                     Label("This folder is not ready to search", systemImage: "doc.text.magnifyingglass")
                 } description: {
-                    Text("Check what was indexed before searching this folder.")
+                    if needsRescan {
+                        Text("Search uses the latest completed scan. Rescan this folder to search it.")
+                    } else {
+                        Text("Check what was indexed before searching this folder.")
+                    }
                 } actions: {
-                    Button("Can I search?") { showReadiness = true }
+                    if needsRescan {
+                        Button("Rescan Folder") { Task { await vm.rescanActiveFolder() } }
+                            .buttonStyle(.borderedProminent)
+                    } else {
+                        Button("Can I search?") { showReadiness = true }
+                    }
                 }
             }
         } else if vm.results.isEmpty, !vm.isSearching, let searched = vm.searchedQuery {
@@ -300,13 +310,8 @@ struct SearchView: View {
     }
 
     private func previewSource(_ hit: SearchHit) {
-        guard let folder = vm.activeFolder, vm.authorizeSource(hit) else { return }
+        guard let folder = vm.activeFolder, vm.checkSourceAvailability(hit) else { return }
         let url = hit.fileURL.standardizedFileURL.resolvingSymlinksInPath()
-        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
-            vm.recordSourceCheck(.unavailable, for: folder)
-            vm.error = String(localized: "This source is no longer available. Rescan the folder and search again.")
-            return
-        }
         if url.pathExtension.lowercased() == "pdf" {
             let quote = hit.ocrPage == nil
                 ? hit.matchedLine(grounding: vm.grounding, translation: vm.translation)?.text : nil
@@ -388,7 +393,7 @@ struct SearchView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             Spacer(minLength: 0)
-            Button("Dismiss") { vm.error = nil }
+            Button("Dismiss") { vm.dismissError() }
                 .buttonStyle(.link)
         }
         .padding(.horizontal, 16)

@@ -10,8 +10,9 @@ struct FolderPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Indexed Folders")
+                Text("Saved Folders")
                     .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button {
                     showPicker = true
@@ -25,15 +26,20 @@ struct FolderPicker: View {
                     .foregroundStyle(.secondary)
                     .font(.callout)
             } else {
+                Text("Removing a folder from this list keeps its files and indexed data.")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
                 ForEach(folders, id: \.absoluteString) { folder in
                     HStack {
                         Image(systemName: "folder.fill")
                             .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                         Text(folder.path(percentEncoded: false))
                             .font(.callout)
                             .lineLimit(1)
                             .truncationMode(.head)
                         Spacer()
+                        let removeLabel = String(localized: "Remove \(folder.path(percentEncoded: false)) from the list")
                         Button(role: .destructive) {
                             onRemove(folder)
                         } label: {
@@ -41,6 +47,8 @@ struct FolderPicker: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(Text(removeLabel))
+                        .help(removeLabel)
                     }
                     .padding(.vertical, 2)
                 }

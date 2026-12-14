@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct LibraryReadinessView: View {
+    @Environment(\.dismiss) private var dismiss
     let folder: URL?
     let snapshot: LibraryReadiness?
     let sourceCheck: SourceCheck?
@@ -32,9 +33,14 @@ struct LibraryReadinessView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Can I search?")
-                    .font(.title2.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
+                HStack {
+                    Text("Can I search?")
+                        .font(.title2.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("Dismiss") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
                 verdict.font(.headline)
                 if let folder {
                     Text("Selected folder: \(folder.lastPathComponent)")
@@ -104,7 +110,11 @@ struct LibraryReadinessView: View {
         else if !online { Text("Search is temporarily unavailable") }
         else if failed { Text("The folder needs attention") }
         else if canSearch { Text("Ready to search") }
-        else if current?.checkedDate == nil { Text("This folder needs a first scan") }
+        else if current?.needsRescan == true {
+            Text("Search uses the latest completed scan. Rescan this folder to search it.")
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        else if current?.ready == nil { Text("Search is temporarily unavailable") }
         else { Text("No searchable files yet") }
     }
 
@@ -142,7 +152,7 @@ struct LibraryReadinessView: View {
             if let sourceCheck {
                 Text("Source check: \(sourceCheck.checkedAt.formatted(date: .abbreviated, time: .shortened))")
             }
-            Text("Counts cover supported files in this folder. Hidden and unsupported files are outside the scan.")
+            Text("Counts cover supported files in this folder and its subfolders.")
             if hasUnreadableScans {
                 Text("Some PDF pages were blank or unreadable. Check the scans if text is missing.")
             }
