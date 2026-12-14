@@ -70,6 +70,18 @@ jobs:
         with:
           python-version: "3.11"
           architecture: arm64
+      - name: Test the installer with macOS Bash
+        timeout-minutes: 3
+        run: |
+          python -IB - <<'PY'
+          import unittest
+
+          suite = unittest.defaultTestLoader.discover("tests", pattern="test_install.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.testsRun or result.skipped:
+              raise SystemExit("CI requires a nonempty installer suite with no skips")
+          raise SystemExit(not result.wasSuccessful())
+          PY
       - name: Resolve app wheels on Apple Silicon
         run: |
           python -I -m pip install --dry-run --ignore-installed --only-binary=:all: \

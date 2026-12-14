@@ -1,8 +1,10 @@
 """Exercise the actual Bash entry point with a pipe, a terminal and tiny local files."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
 from pathlib import Path
 import re
+from select import select
 import shutil
 import subprocess
 import tempfile
@@ -15,6 +17,7 @@ PARTS = (b"alpha", b"beta")
 
 # Each simulated Mac command runs in a temporary HOME. The PATH contains no
 # network, signing, mounting, privilege or launch tools from the host.
+# Bash 3.2 does not reliably exit on a failed [[ ... ]] under set -e.
 COMMAND = r'''#!/bin/bash
 set -eu
 tool=${0##*/}
@@ -29,10 +32,10 @@ case $tool in
     case $2 in %l) fmt=%h ;; %z) fmt=%s ;; %Lp) fmt=%a ;; esac
     /usr/bin/stat -c "$fmt" "$3" ;;
   curl)
-    [[ $* == '-q --fail --location --proto =https --proto-redir =https '* ]]
-    [[ $* == *' --continue-at - '* ]]
+    [[ $* == '-q --fail --location --proto =https --proto-redir =https '* ]] || exit 1
+    [[ $* == *' --continue-at - '* ]] || exit 1
     while [[ $1 != --output ]]; do shift; done
-    [[ $3 == "https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.0-preview.6/$2" ]]
+    [[ $3 == "https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.0-preview.6/$2" ]] || exit 1
     bytes=alpha
     if [[ $2 == *.part02 ]]; then bytes=beta; fi
     if [[ $MODE == interrupt && $2 == *.part02 ]]; then printf be > "$2"; exit 18; fi
@@ -41,22 +44,22 @@ case $tool in
     if [[ -f $2 ]]; then saved=$(cat "$2"); fi
     printf '%s' "${bytes:${#saved}}" >> "$2" ;;
   xattr)
-    [[ $2 == com.apple.quarantine ]]
+    [[ $2 == com.apple.quarantine ]] || exit 1
     attr="$HOME/image.marker"
     if [[ -d ${!#} ]]; then attr="${!#}/.marker"; fi
     case $1 in
       -p) cat "$attr" ;;
-      -w) [[ $MODE != marker_error ]]; printf '%s' "$3" > "$attr" ;;
+      -w) [[ $MODE != marker_error ]] || exit 1; printf '%s' "$3" > "$attr" ;;
       *) exit 1 ;;
     esac ;;
   hdiutil)
     case $1 in
-      verify) [[ -s $HOME/image.marker && $MODE != bad_image ]] ;;
+      verify) [[ -s $HOME/image.marker && $MODE != bad_image ]] || exit 1 ;;
       attach)
-        [[ $* == 'attach -readonly -nobrowse -noautoopen -mountpoint '* ]]
+        [[ $* == 'attach -readonly -nobrowse -noautoopen -mountpoint '* ]] || exit 1
         cp -R "$HOME/fixture" "$6/Andantino.app" ;;
       detach)
-        [[ $2 == "$HOME/Downloads/Andantino-R6-OCR/.mount."* ]]
+        [[ $2 == "$HOME/Downloads/Andantino-R6-OCR/.mount."* ]] || exit 1
         rm -rf "$2/Andantino.app" ;;
     esac ;;
   plutil)
@@ -66,12 +69,12 @@ case $tool in
       CFBundleVersion) echo "${BUILD:-6}" ;;
       CFBundleExecutable) echo Andantino ;;
     esac ;;
-  codesign) [[ $* == '--verify --deep --strict '* && $MODE != bad_signature ]] ;;
+  codesign) [[ $* == '--verify --deep --strict '* && $MODE != bad_signature ]] || exit 1 ;;
   spctl)
     if [[ $1 == --status ]]; then echo "assessments ${POLICY:-enabled}"; exit 0; fi
-    [[ $* == '--assess --type execute '* && $MODE != reject ]]
+    [[ $* == '--assess --type execute '* && $MODE != reject ]] || exit 1
     if [[ ${!#} == *'/.Andantino.'* ]]; then
-      [[ -s ${!#}/.marker && $MODE != reject_copy ]]
+      [[ -s ${!#}/.marker && $MODE != reject_copy ]] || exit 1
       if [[ $MODE == existing_copy ]]; then mkdir "$HOME/Applications/Andantino.app"; fi
     fi ;;
   ditto) cp -R "$1" "$2" ;;
@@ -139,15 +142,28 @@ os.close(fd)
 os.execv("/bin/bash", ["bash", *sys.argv[2:]])
 """
 
-        try:
-            os.write(master, (answer + "\n").encode())
-            result = subprocess.run(
+        def run_bash():
+            return subprocess.run(
                 [sys.executable, "-IB", "-c", terminal, str(slave), *args],
                 input="" if manual else self.script, text=True, cwd=self.home,
                 env={"HOME": str(self.home), "MODE": mode, **settings},
                 pass_fds=(slave,), start_new_session=True, timeout=10,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             )
+
+        try:
+            # On macOS a session leader can block on exit until the PTY's
+            # output is drained. Read the prompt separately from stdout.
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                child = worker.submit(run_bash)
+                output = bytearray()
+                while not child.done():
+                    if select([master], [], [], 0.02)[0]:
+                        output.extend(os.read(master, 4096))
+                        if answer is not None and b"[y/N] " in output:
+                            os.write(master, (answer + "\n").encode())
+                            answer = None
+                result = child.result()
         finally:
             os.close(master)
             os.close(slave)
