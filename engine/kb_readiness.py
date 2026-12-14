@@ -13,12 +13,17 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+OCR_ISSUES = {
+    "ocr-helper-unavailable": "AndantinoOCR is missing or failed to process a scanned page.",
+    "ocr-languages-unavailable": "Tesseract or its English, Russian and Hebrew data could not be used.",
+}
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 _BOUNDS = ["eligible-files-only", "eligible-hidden-files-included", "last-completed-scan"]
 _SKIP_REASONS = {
     "archive-read-failed", "credential-sweep", "docx-read-failed", "duplicate", "empty",
     "empty-after-extract", "hash-error", "no-text-layer", "not-prose", "oversize",
     "pdf-encrypted", "pdf-unreadable", "pdfkit-unavailable", "unreadable",
+    *OCR_ISSUES,
 }
 _MAX_FILTER_BYTES = 256 * 1024
 _MAX_FILTER_FILES = 1500
@@ -29,6 +34,7 @@ class Candidate:
     sha: str | None
     skip: str | None
     incomplete_ocr: bool = False
+    ocr_issue: str | None = None
 
 
 @dataclass(frozen=True)
@@ -97,7 +103,11 @@ def observed_files(kb_root: Path, folder: Path) -> dict[str, Candidate]:
         sha = row.get("sha256")
         if str(path) in files or (skip is None and not _digest(sha)):
             raise ValueError("untrustworthy harvest identity")
-        files[str(path)] = Candidate(sha if _digest(sha) else None, skip, bool(row.get("ocr_unread")))
+        issue = row.get("ocr_issue")
+        files[str(path)] = Candidate(
+            sha if _digest(sha) else None, skip, bool(row.get("ocr_unread")),
+            issue if isinstance(issue, str) and issue in OCR_ISSUES else None,
+        )
 
     for row in _rows(harvest / "manifest.jsonl"):
         reason = row.get("skip")
@@ -152,6 +162,7 @@ def complete(folder: Path, files: dict[str, Candidate], indexed: set[str],
         scope_notes.append("no-readable-text")
     if any(files[path].incomplete_ocr for path in indexed if path in files):
         scope_notes.append("partial-ocr")
+    scope_notes.extend(sorted({row.ocr_issue for row in files.values() if row.ocr_issue}))
     if not files:
         scope_notes.append("no-eligible-files")
     payload = {
