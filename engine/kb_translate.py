@@ -46,7 +46,10 @@ def _load() -> dict[str, str]:
     global _cache
     if _cache is None:
         try:
-            _cache = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+            loaded = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+            # A malformed cache is a miss, never a reason to fail the search.
+            _cache = ({key: value for key, value in loaded.items()
+                       if isinstance(value, str)} if isinstance(loaded, dict) else {})
         except Exception:  # noqa: BLE001 -- missing or torn cache: start empty
             _cache = {}
     return _cache
