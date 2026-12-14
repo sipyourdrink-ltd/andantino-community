@@ -36,7 +36,7 @@ targets:
         INFOPLIST_FILE: Andantino/Info.plist
         CODE_SIGN_ENTITLEMENTS: Andantino/Andantino.entitlements
         MARKETING_VERSION: "0.2.1"
-        CURRENT_PROJECT_VERSION: "8"
+        CURRENT_PROJECT_VERSION: "9"
         GENERATE_INFOPLIST_FILE: false
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGNING_REQUIRED: "NO"
