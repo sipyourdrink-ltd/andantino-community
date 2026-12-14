@@ -12,7 +12,18 @@ This source snapshot includes the Swift client, local search engine, translation
 
 The [source version](versioning.md) can be newer than the download. The [published Preview](https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.0-preview.6) includes its own offline payload. Replacing bundle resources invalidates its signature.
 
+Build the Swift client and Python engine from the same revision. The current
+source uses a per-launch credential for the [local HTTP API](local-api.md).
+The native app supplies it automatically; standalone engine launchers must use
+the documented private stdin protocol.
+
 ## Offline resources
+
+For a frozen build, `Contents/Resources/runtime/python-bin` contains one relative
+path such as `python/cpython-3.11.15-macos-aarch64-none/bin/python3.11`. The patch
+number can vary. Use real directories and regular files along this path, including
+the manifest and executable. A malformed packaged runtime stops startup. Only a
+build without the runtime directory uses the legacy development setup.
 
 For this Preview, [prepare the offline OCR resources](ocr-build.md) before signing. The Xcode target embeds the native Apple Vision helper. The offline runtime also needs the Tesseract binding and English, Russian and Hebrew language files.
 

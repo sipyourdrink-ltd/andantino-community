@@ -9,6 +9,8 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 import html
+import hmac
+import re
 
 HERE = Path(__file__).resolve().parent
 
@@ -22,6 +24,9 @@ def _parser() -> argparse.ArgumentParser:
                         help="Port to bind the server to; 0 picks a free one.")
     parser.add_argument("--kb-root", help="absolute index directory (overrides KB_ROOT, "
                         "required for POST /api/index)")
+    parser.add_argument("--auth-stdin", action="store_true",
+                        help="read one per-launch API credential from a private stdin pipe "
+                        "before listening (required; see docs/local-api.md)")
     return parser
 
 
@@ -35,6 +40,22 @@ import kb_readiness  # noqa: E402
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 MAX_BODY = 64 * 1024
+
+
+def read_session_token(stream) -> str:
+    """The native parent supplies 32 random bytes as one 64-character hex line.
+
+    No fallback, file, argument, URL or environment credential is accepted.
+    Invalid input is never included in diagnostics.
+    """
+    if stream.isatty():
+        raise ValueError("API startup requires a private stdin pipe")
+    # The parent closes its writer before launching us. Requiring EOF also
+    # rejects extra lines/bytes instead of silently accepting a prefix.
+    line = stream.read(66)
+    if not re.fullmatch(r"[0-9a-f]{64}\n", line):
+        raise ValueError("API startup requires one 64-character hex credential line")
+    return line[:-1]
 
 
 def _first_line(e: BaseException) -> str:
@@ -299,7 +320,10 @@ def _requested_folder(params: dict) -> str | None:
 
 
 class KBHTTPServer(ThreadingHTTPServer):
-    def __init__(self, server_address, RequestHandlerClass, bind_address):
+    def __init__(self, server_address, RequestHandlerClass, bind_address, session_token):
+        if not isinstance(session_token, str) or not re.fullmatch(r"[0-9a-f]{64}", session_token):
+            raise ValueError("A valid API session credential is required")
+        self.session_token = session_token
         # ThreadingHTTPServer's __init__ takes `server_address` as a tuple (host, port)
         # It then sets self.server_address internally.
         # We need to pass the *actual* address we want to bind to, not just a placeholder.
@@ -315,13 +339,16 @@ class KBHTTPServer(ThreadingHTTPServer):
 
 class KBQueryHandler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if not self._host_ok():
-            self._send_error(403, "Forbidden", {"error": "forbidden host"})
+        if not self._local_request_ok():
             return
         parsed_path = urlparse(self.path)
         if parsed_path.path == "/":
+            # This static shell contains no index data or embedded credential.
             self._serve_html_page()
-        elif parsed_path.path == "/api/search":
+            return
+        if not self._authenticated():
+            return
+        if parsed_path.path == "/api/search":
             self._handle_api_search(parsed_path.query)
         elif parsed_path.path == "/api/grounding":
             self._handle_api_grounding(parsed_path.query)
@@ -341,8 +368,7 @@ class KBQueryHandler(BaseHTTPRequestHandler):
             self._send_error(404, "Not Found")
 
     def do_POST(self):
-        if not self._host_ok():
-            self._send_error(403, "Forbidden", {"error": "forbidden host"})
+        if not self._local_request_ok() or not self._authenticated():
             return
         if urlparse(self.path).path != "/api/index":
             self._send_error(404, "Not Found")
@@ -385,8 +411,36 @@ class KBQueryHandler(BaseHTTPRequestHandler):
     def _host_ok(self) -> bool:
         """Only requests addressed to this machine: a page that rebinds its own
         DNS name to 127.0.0.1 still sends its own name in Host."""
-        host = self.headers.get("Host", "")
-        return host.rsplit(":", 1)[0] in LOCAL_HOSTS
+        hosts = self.headers.get_all("Host", [])
+        allowed = {f"{host}:{self.server.server_port}" for host in LOCAL_HOSTS}
+        if self.server.server_port == 80:
+            allowed.update(LOCAL_HOSTS)
+        return len(hosts) == 1 and hosts[0] in allowed
+
+    def _local_request_ok(self) -> bool:
+        origins = self.headers.get_all("Origin", [])
+        allowed = {f"http://{host}:{self.server.server_port}" for host in LOCAL_HOSTS}
+        if self.server.server_port == 80:
+            allowed.update(f"http://{host}" for host in LOCAL_HOSTS)
+        if not self._host_ok() or (origins and (len(origins) != 1 or origins[0] not in allowed)):
+            self.close_connection = True
+            self._send_error(403, "Forbidden", {"error": "forbidden origin or host"})
+            return False
+        return True
+
+    def _authenticated(self) -> bool:
+        headers = self.headers.get_all("Authorization", [])
+        token = getattr(self.server, "session_token", "")
+        valid = False
+        if isinstance(token, str) and token and len(headers) == 1:
+            try:
+                valid = hmac.compare_digest(headers[0].encode("utf-8"), ("Bearer " + token).encode("ascii"))
+            except UnicodeError:
+                pass
+        if not valid:
+            self.close_connection = True
+            self._send_error(401, "Unauthorized", {"error": "API session authentication required"})
+        return valid
 
     def _send_json(self, status_code, body):
         content = json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -450,6 +504,8 @@ class KBQueryHandler(BaseHTTPRequestHandler):
 <body>
     <div class="container">
         <h1>KB Search</h1>
+        <label for="sessionKey">Session key from your trusted local launcher</label>
+        <input type="password" id="sessionKey" autocomplete="off" spellcheck="false">
         <input type="text" id="searchInput" placeholder="Enter your query" dir="auto">
         <button id="searchButton">Search</button>
         <div id="errorMessage" class="error"></div>
@@ -466,6 +522,7 @@ class KBQueryHandler(BaseHTTPRequestHandler):
 
         document.getElementById('searchButton').addEventListener('click', async () => {
             const query = document.getElementById('searchInput').value.trim();
+            const sessionKey = document.getElementById('sessionKey').value;
             const errorMessageDiv = document.getElementById('errorMessage');
             const resultsDiv = document.getElementById('results');
             const verdictDiv = document.getElementById('verdict');
@@ -479,9 +536,16 @@ class KBQueryHandler(BaseHTTPRequestHandler):
                 errorMessageDiv.textContent = 'Query cannot be empty.';
                 return;
             }
+            if (!/^[0-9a-f]{64}$/.test(sessionKey)) {
+                errorMessageDiv.textContent = 'Enter the session key supplied by your trusted local launcher.';
+                return;
+            }
 
             try {
-                const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+                const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, {
+                    headers: {Authorization: `Bearer ${sessionKey}`},
+                    cache: 'no-store', redirect: 'error'
+                });
                 const data = await response.json();
 
                 if (!response.ok) {
@@ -671,6 +735,7 @@ class KBQueryHandler(BaseHTTPRequestHandler):
 
     def _send_response(self, status_code, content_type, content):
         self.send_response(status_code)
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-type", content_type)
         self.send_header("Content-Length", str(len(content)))
         self.end_headers()
@@ -678,6 +743,7 @@ class KBQueryHandler(BaseHTTPRequestHandler):
 
     def _send_error(self, status_code, message, json_body=None):
         self.send_response(status_code, message)
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-type", "application/json; charset=utf-8")
         if json_body:
             response_content = json.dumps(json_body, ensure_ascii=False).encode('utf-8')
@@ -697,6 +763,15 @@ def main(args: argparse.Namespace | None = None):
     if args is None:
         args = _parser().parse_args()
 
+    if not args.auth_stdin:
+        raise SystemExit("The local API requires --auth-stdin and a trusted launcher. See docs/local-api.md.")
+    try:
+        session_token = read_session_token(sys.stdin)
+    except (ValueError, OSError):
+        raise SystemExit("API startup requires one credential from a private stdin pipe") from None
+    finally:
+        sys.stdin.close()
+
     global INDEX
     if args.kb_root:
         INDEX = IndexJob(K.KB_ROOT)
@@ -704,7 +779,7 @@ def main(args: argparse.Namespace | None = None):
     server_address = ("127.0.0.1", args.port)
     # KBHTTPServer expects the full server_address as the first argument,
     # and bind_address as the third.
-    httpd = KBHTTPServer(server_address, KBQueryHandler, "127.0.0.1")
+    httpd = KBHTTPServer(server_address, KBQueryHandler, "127.0.0.1", session_token)
     # Flushed: the Mac app starts the server with --port 0 and reads this line from a pipe.
     print(f"Serving KB search on http://{httpd.server_address[0]}:{httpd.server_address[1]}",
           flush=True)
@@ -713,6 +788,8 @@ def main(args: argparse.Namespace | None = None):
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nShutting down server.")
+    finally:
+        httpd.session_token = ""
         httpd.server_close()
 
 if __name__ == "__main__":

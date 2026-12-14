@@ -1,0 +1,74 @@
+# Local HTTP API for source builds
+
+The native app starts a loopback HTTP engine on an automatically assigned port.
+The current source requires a new random 256-bit capability for every engine
+process. The app sends it through a private stdin pipe and attaches it to every
+API request in the `Authorization: Bearer …` header. It is kept in memory and
+invalidated when the engine stops or exits. A restart creates a new capability.
+
+This protocol is part of the source build. It does not retrofit the already
+published 0.2.0 Preview. Build the Swift client and Python engine from the same
+source revision; an older client cannot use this engine.
+
+## Developer launch contract
+
+The ordinary Mac app manages the connection itself. There is no extra setup for
+folder selection, dropping folders, rescanning or retrying an interrupted scan.
+The [MCP bridge](mcp.md) uses stdio and its own approved-index contract; it does
+not use this HTTP API or its capability.
+
+For a standalone HTTP engine, a trusted local launcher must:
+
+1. Generate 32 bytes with a cryptographic random generator. Retain their
+   lowercase hexadecimal encoding only in the trusted client's memory.
+2. Start `kb_serve.py --kb-root /absolute/index/path --port 0 --auth-stdin` with
+   a private stdin pipe containing exactly 64 hexadecimal characters and one
+   newline. Close the pipe's writer. No further input is accepted.
+3. Read the loopback address from the first stdout line. Send the capability in
+   the Authorization header for search, grounding, status, readiness and index
+   requests. Keep redirects disabled and do not cache responses.
+4. Stop the child and discard the capability together. Never reuse a capability
+   for another process or port.
+
+Missing, malformed, truncated or extra bootstrap input prevents the server from
+listening. A terminal is not a supported credential source. There is no fallback
+to an unauthenticated server. `--help` still works without credentials or an index.
+Commands that previously started a standalone server without a trusted launcher
+must adopt this contract. Do not put the capability in command arguments,
+environment variables, files, URLs, shell history or diagnostics.
+
+The static page at `/` is an optional developer search form. It contains no
+index data or generated capability. A developer launcher may give its operator
+the current key through a private in-memory UI, to enter in the blank password
+field. The page does not use browser storage, put the key in URLs or follow
+redirects. Close the developer page when the session ends. The Mac app does not
+expose its private session key for this form.
+
+## Boundaries
+
+The server remains bound to `127.0.0.1`. It accepts only local Host names with the
+actual listening port. Browser requests also require an exact local HTTP Origin
+with that port; foreign or opaque origins are rejected. Native requests may omit
+Origin but still require the capability. There are no CORS permissions.
+
+Every API route authenticates before reading its body, querying the index or
+checking a folder path. Indexing still accepts the folders the user selects;
+the capability identifies the trusted client, while folder selection remains
+the native UI's responsibility. Existing JSON, request-size and index-job
+conflict checks remain in place.
+
+This boundary does not protect against software that can inspect the app's
+process memory, nor does it encrypt or remove existing local index files. See
+[local data](local-data.md) for the stored data and MCP sharing boundaries.
+
+## Verification
+
+`tests/test_api_auth.py` calls handlers in memory with synthetic credentials and
+folders. It covers all five routes, the actual bound port, malformed startup
+input, failed authentication before index/filesystem work and authorized folder
+rescans. `tests/APIAuth/Checks.swift` uses a fake transport and a synthetic child
+that never opens a network socket. It checks all native API methods, private
+bootstrap, invalidation on `Engine.stop()` and independent child exit, rotation
+on restart, failure before readiness and a clean retry, and redirect rejection.
+Readiness and controlled exit use explicit signals with bounded waits and child
+cleanup. CI runs both, alongside the full app build.

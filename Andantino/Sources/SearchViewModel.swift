@@ -106,10 +106,11 @@ final class SearchViewModel {
     /// client at the port it bound.
     func startEngine() async {
         engineState = .starting
+        client = nil
         do {
-            let port = try await engine.start { [weak self] in self?.engineState = .installing }
-            client = APIClient(port: port)
-            engineState = .running(port: port)
+            let connection = try await engine.start { [weak self] in self?.engineState = .installing }
+            client = APIClient(port: connection.port, credential: connection.credential)
+            engineState = .running(port: connection.port)
             await checkStatus()
         } catch {
             engineState = .failed(error.localizedDescription)

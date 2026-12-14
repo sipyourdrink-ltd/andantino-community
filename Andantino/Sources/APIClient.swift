@@ -25,18 +25,40 @@ protocol URLSessionProtocol: Sendable {
 
 extension URLSession: URLSessionProtocol {}
 
+/// The loopback API never redirects. Do not forward a session capability or
+/// query to any replacement destination, including another local port.
+final class LocalSessionDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        nil
+    }
+}
+
 actor APIClient {
     static let searchBudget: TimeInterval = 300
+    static let localSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.urlCredentialStorage = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration, delegate: LocalSessionDelegate(), delegateQueue: nil)
+    }()
     private let baseURL: URL
+    private let credential: EngineCredential
     private let session: any URLSessionProtocol
 
-    init(port: Int, session: any URLSessionProtocol = URLSession.shared) {
+    init(port: Int, credential: EngineCredential, session: any URLSessionProtocol = APIClient.localSession) {
         self.baseURL = URL(string: "http://127.0.0.1:\(port)")!
+        self.credential = credential
         self.session = session
     }
 
-    init(baseURL: URL, session: any URLSessionProtocol) {
+    init(baseURL: URL, credential: EngineCredential, session: any URLSessionProtocol) {
         self.baseURL = baseURL
+        self.credential = credential
         self.session = session
     }
 
@@ -134,8 +156,18 @@ actor APIClient {
     }
 
     private func perform(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        guard let url = request.url, url.scheme == "http", url.host == "127.0.0.1",
+              url.port == baseURL.port, url.user == nil, url.password == nil else {
+            throw APIError.invalidURL
+        }
+        guard let authorization = credential.authorizationValue else {
+            throw APIError.serverUnreachable
+        }
+        var authenticated = request
+        authenticated.setValue(authorization, forHTTPHeaderField: "Authorization")
+        authenticated.cachePolicy = .reloadIgnoringLocalCacheData
         do {
-            return try await session.data(for: request)
+            return try await session.data(for: authenticated)
         } catch let error as URLError where error.code == .timedOut && request.url?.lastPathComponent == "search" {
             throw APIError.searchTimedOut
         } catch is URLError {
