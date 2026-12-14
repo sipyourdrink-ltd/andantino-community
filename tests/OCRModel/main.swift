@@ -38,6 +38,20 @@ for item in readinessCases {
 }
 print("PASS search and rescan guidance for \(readinessCases.count) folder states")
 
+// A warning can affect a skipped PDF, a searchable PDF, or both in one scan.
+let ocrCases: [(json: String, issues: [LibraryReadiness.OCRIssue], canSearch: Bool)] = [
+    (#"{"ready":1,"skipped":[],"scope_notes":["ocr-languages-unavailable"]}"#, [.languages], true),
+    (#"{"ready":0,"skipped":[{"reason":"ocr-helper-unavailable","count":1}]}"#, [.helper], false),
+    (#"{"ready":1,"skipped":[{"reason":"ocr-languages-unavailable","count":1}],"scope_notes":["partial-ocr","ocr-languages-unavailable","ocr-helper-unavailable"]}"#, [.helper, .languages], true),
+    (#"{"ready":1501,"skipped":[],"scope_notes":["scope-too-large","ocr-helper-unavailable"]}"#, [.helper], false),
+    (#"{"ready":0,"skipped":[{"reason":"no-text-layer","count":1}],"scope_notes":["no-readable-text"]}"#, [], false)
+]
+for item in ocrCases {
+    let state = try d.decode(LibraryReadiness.self, from: Data(item.json.utf8))
+    precondition(state.ocrIssues == item.issues && state.permitsSearch == item.canSearch, item.json)
+}
+print("PASS OCR warnings for skipped and searchable PDFs, and genuine blank pages")
+
 // Folder switches and scans invalidate the result list. A successful retry
 // clears only the matching path, and dismissing advice keeps any engine error.
 var errors = SearchErrors()

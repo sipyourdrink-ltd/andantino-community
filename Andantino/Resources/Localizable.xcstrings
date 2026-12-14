@@ -2077,6 +2077,72 @@
         }
       }
     },
+    "Text recognition helper unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text recognition helper unavailable"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модуль распознавания текста недоступен"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רכיב זיהוי הטקסט אינו זמין"
+          }
+        }
+      }
+    },
+    "Limited language support for text recognition": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limited language support for text recognition"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для распознавания текста доступны не все языки"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא כל השפות זמינות לזיהוי טקסט"
+          }
+        }
+      }
+    },
+    "Search may miss scanned text. Rescan the folder. If the problem persists, reinstall Andantino and rescan.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search may miss scanned text. Rescan the folder. If the problem persists, reinstall Andantino and rescan."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск может пропустить текст на сканах. Проверьте папку заново. Если ошибка повторится, переустановите Andantino и повторите проверку."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ייתכן שהחיפוש יחמיץ טקסט סרוק. סרקו שוב את התיקייה. אם הבעיה נמשכת, התקינו מחדש את Andantino וסרקו שוב."
+          }
+        }
+      }
+    },
     "No readable text": {
       "localizations": {
         "en": {
