@@ -341,7 +341,9 @@ def reranker():
         try:
             ce = CrossEncoder(RERANK_MODEL, device=dev, max_length=512,
                               local_files_only=True)
-        except Exception:  # noqa: BLE001 — not cached yet: download once
+        except Exception:  # noqa: BLE001 — allow a first download for online development
+            if K.hf_offline():
+                raise
             ce = CrossEncoder(RERANK_MODEL, device=dev, max_length=512)
         _CE.append(ce)
     return _CE[0]

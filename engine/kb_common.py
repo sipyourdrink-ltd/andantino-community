@@ -554,6 +554,12 @@ def query_embedder() -> "Embedder":
         )
     return emb
 
+def hf_offline() -> bool:
+    """Honor either offline flag before Hugging Face initializes its HTTP client."""
+    return any(os.environ.get(key, "").strip().upper() in {"1", "ON", "YES", "TRUE"}
+               for key in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"))
+
+
 class Embedder:
 
     def __init__(self, backend: str = "auto"):
@@ -573,7 +579,7 @@ class Embedder:
 
         self.backend = "sentence-transformers"
         self.name = os.environ.get("KB_ST_MODEL", "BAAI/bge-m3")
-        self._st = SentenceTransformer(self.name, device="mps")
+        self._st = SentenceTransformer(self.name, device="mps", local_files_only=hf_offline())
         self.dim = self._st.get_sentence_embedding_dimension()
 
     @staticmethod
