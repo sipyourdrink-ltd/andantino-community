@@ -281,14 +281,15 @@ def migrate_schema(db, tbl, dim: int, meta_by_path: dict[str, dict],
     # can update OCR provenance, so carry existing values and backfill nulls.
     ocr_fields = [pa.field("ocr_page", pa.int32()), pa.field("ocr_revision", pa.string())]
     missing = [f for f in ocr_fields if f.name not in have_cols]
-    if not missing and set(META_FIELDS) <= have_cols and not force:
+    missing_meta = [name for name in META_FIELDS if name not in have_cols]
+    if not missing and not missing_meta and not force:
         return tbl, 0
     tmp = f"{K.TABLE}__migrating"
     if tmp in db.table_names():
         db.drop_table(tmp)
     schema = pa.schema(
         [tbl.schema.field(n) for n in tbl.schema.names]
-        + [pa.field(f, pa.string()) for f in META_FIELDS if f not in have_cols]
+        + [pa.field(f, pa.string()) for f in missing_meta]
         + missing
     )
     new = db.create_table(tmp, schema=schema)
@@ -297,16 +298,19 @@ def migrate_schema(db, tbl, dim: int, meta_by_path: dict[str, dict],
     for b in tbl.to_lance().to_batches():
         for rec in b.to_pylist():
             src = meta_by_path.get(rec["path"])
-            if src is None:
-                src = meta_by_path.setdefault(
-                    rec["path"], _fallback_labels(rec["path"]))
-            rec.update(_meta(src, clean))
+            if src is not None:
+                rec.update(_meta(src, clean))
+            elif missing_meta:
+                # A folder scan supplies only its own labels. Retained rows
+                # need fallback values only for columns added by this upgrade.
+                fallback = _meta(_fallback_labels(rec["path"]), clean)
+                rec.update({name: fallback[name] for name in missing_meta})
             for field in missing:
                 rec[field.name] = None
             if not rec.get("lang"):
                 rec["lang"] = K.detect_lang(rec.get("text") or "")
             if not rec.get("root"):
-                rec["root"] = src.get("root", "")
+                rec["root"] = (src or {}).get("root", "")
             buf.append(rec)
             if len(buf) >= 4000:
                 new.add(buf)
