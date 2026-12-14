@@ -705,24 +705,24 @@
         }
       }
     },
-    "Indexed Folders": {
+    "Saved Folders": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Indexed Folders"
+            "value": "Saved Folders"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "תיקיות מאונדקסות"
+            "value": "תיקיות שמורות"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Индексированные папки"
+            "value": "Сохранённые папки"
           }
         }
       }
@@ -1805,18 +1805,46 @@
         }
       }
     },
-    "This document is no longer at %@. Add its folder again to refresh the results.": {
+    "Removing a folder from this list keeps its files and indexed data.": {
       "localizations": {
-        "ru": {
+        "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Документа больше нет по адресу %@. Добавьте его папку заново, чтобы обновить результаты."
+            "value": "Removing a folder from this list keeps its files and indexed data."
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "המסמך כבר לא נמצא ב‑%@. הוסיפו שוב את התיקייה שלו כדי לרענן את התוצאות."
+            "value": "הסרת תיקייה מהרשימה משאירה את הקבצים ואת הנתונים שבאינדקס ללא שינוי."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если убрать папку из списка, её файлы и данные в индексе сохранятся."
+          }
+        }
+      }
+    },
+    "Remove %@ from the list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@ from the list"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסרת %@ מהרשימה"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать %@ из списка"
           }
         }
       }
@@ -1837,34 +1865,46 @@
         }
       }
     },
-    "This folder needs a first scan": {
+    "Search uses the latest completed scan. Rescan this folder to search it.": {
       "localizations": {
-        "ru": {
+        "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Нужна первая проверка папки"
+            "value": "Search uses the latest completed scan. Rescan this folder to search it."
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "נדרשת סריקה ראשונה של התיקייה"
+            "value": "החיפוש מבוסס על הסריקה האחרונה שהושלמה. כדי לחפש בתיקייה הזו, סרקו אותה שוב."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск использует результаты последней завершённой проверки. Чтобы искать в этой папке, проверьте её заново."
           }
         }
       }
     },
-    "This source is no longer available. Rescan the folder and search again.": {
+    "This source is unavailable. Choose “Can I search?”, then “Rescan Folder” and search again.": {
       "localizations": {
-        "ru": {
+        "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Источник недоступен. Проверьте папку заново и повторите поиск."
+            "value": "This source is unavailable. Choose “Can I search?”, then “Rescan Folder” and search again."
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "המקור אינו זמין. סרקו שוב את התיקייה ונסו לחפש מחדש."
+            "value": "המקור אינו זמין. בחרו ״אפשר לחפש?״ ואז ״סריקה חוזרת של התיקייה״ וחפשו שוב."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источник недоступен. Выберите «Можно ли искать?», затем «Проверить папку заново» и повторите поиск."
           }
         }
       }

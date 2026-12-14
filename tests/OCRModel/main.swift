@@ -19,3 +19,21 @@ precondition(index(2,count:2) == 1)
 precondition(index(2,count:1) == nil)
 precondition(index(2,count:0) == nil)
 print("PASS native and OCR hit decode + roundtrip, 10 valid, invalid or stale OCR page hints")
+
+// A scan of B replaces the scope for A, even if A was scanned before. An
+// incomplete scan can also have a timestamp from the last successful scan.
+let readinessCases: [(json: String, needsRescan: Bool, canSearch: Bool)] = [
+    (#"{"folder":"/tmp/A","ready":null,"skipped":[],"scope_notes":["never-scanned"]}"#, true, false),
+    (#"{"checked_at":"2026-10-10T12:00:00Z","skipped":[],"scope_notes":["scan-incomplete"]}"#, true, false),
+    (#"{"ready":1,"skipped":[],"scope_notes":["last-completed-scan","no-prior-scan"]}"#, false, true),
+    (#"{"ready":0,"skipped":[],"scope_notes":["no-eligible-files"]}"#, false, false),
+    (#"{"skipped":[],"scope_notes":["scan-in-progress"]}"#, false, false),
+    (#"{"skipped":[],"scope_notes":["scan-failed"]}"#, false, false),
+    (#"{"ready":1501,"skipped":[],"scope_notes":["scope-too-large"]}"#, false, false)
+]
+for item in readinessCases {
+    let state = try JSONDecoder().decode(LibraryReadiness.self, from: Data(item.json.utf8))
+    precondition(state.needsRescan == item.needsRescan, item.json)
+    precondition(state.permitsSearch == item.canSearch, item.json)
+}
+print("PASS search and rescan guidance for \(readinessCases.count) folder states")

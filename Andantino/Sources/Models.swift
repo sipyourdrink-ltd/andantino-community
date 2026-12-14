@@ -287,8 +287,14 @@ struct LibraryReadiness: Decodable, Sendable {
 
     var scopeTooLarge: Bool { scopeNotes?.contains("scope-too-large") == true }
 
+    // The engine keeps only the latest completed scan. Switching back to a
+    // previously scanned folder can therefore also report "never-scanned".
+    var needsRescan: Bool {
+        scopeNotes?.contains { $0 == "never-scanned" || $0 == "scan-incomplete" } == true
+    }
+
     var permitsSearch: Bool {
-        !scopeTooLarge && scopeNotes?.contains("scan-failed") != true && (ready ?? 0) > 0
+        !scopeTooLarge && !needsRescan && scopeNotes?.contains("scan-failed") != true && (ready ?? 0) > 0
     }
 
     enum CodingKeys: String, CodingKey {

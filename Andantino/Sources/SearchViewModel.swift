@@ -50,10 +50,15 @@ final class SearchViewModel {
         readinessBelongsToActiveFolder && readiness?.scopeTooLarge == true
     }
 
-    var canSearchActiveFolder: Bool {
-        guard !isSubmittingIndex, let folder = activeFolder, !pendingFolders.contains(folder) else { return false }
-        return serverOnline && !isIndexing && readinessBelongsToActiveFolder && readiness?.permitsSearch == true
+    private var idleReadiness: LibraryReadiness? {
+        guard serverOnline, !isSubmittingIndex, !isIndexing,
+              let folder = activeFolder, !pendingFolders.contains(folder),
+              readinessBelongsToActiveFolder else { return nil }
+        return readiness
     }
+
+    var canSearchActiveFolder: Bool { idleReadiness?.permitsSearch == true }
+    var activeFolderNeedsRescan: Bool { idleReadiness?.needsRescan == true }
 
     private var readinessBelongsToActiveFolder: Bool {
         guard let folder = activeFolder, let reported = readiness?.folder else { return false }
@@ -368,19 +373,24 @@ final class SearchViewModel {
 
     // MARK: - Documents
 
-    /// Opens the document in its default app; a file that moved since it was
-    /// indexed gets a message instead of a silent no-op.
-    func open(_ hit: SearchHit) {
-        guard authorizeSource(hit) else { return }
+    /// Open, Preview Source and Show in Finder all require the original file.
+    func checkSourceAvailability(_ hit: SearchHit) -> Bool {
+        guard let folder = activeFolder, authorizeSource(hit) else { return false }
         guard FileManager.default.fileExists(atPath: hit.path) else {
-            error = String(localized: "This document is no longer at \(hit.path). Add its folder again to refresh the results.")
-            return
+            recordSourceCheck(.unavailable, for: folder)
+            error = String(localized: "This source is unavailable. Choose “Can I search?”, then “Rescan Folder” and search again.")
+            return false
         }
+        return true
+    }
+
+    func open(_ hit: SearchHit) {
+        guard checkSourceAvailability(hit) else { return }
         NSWorkspace.shared.open(hit.fileURL)
     }
 
     func showInFinder(_ hit: SearchHit) {
-        guard authorizeSource(hit) else { return }
+        guard checkSourceAvailability(hit) else { return }
         NSWorkspace.shared.activateFileViewerSelecting([hit.fileURL])
     }
 
