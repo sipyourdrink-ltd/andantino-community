@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  engine:
+    name: Engine and search index
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Check Python and installer syntax
+        run: |
+          python -I -m compileall -q engine tests tools
+          bash -n install.sh
+      - name: Install only the index dependencies at app versions
+        run: |
+          python -I -m pip install --only-binary=:all: -c engine/requirements-app.txt \
+            numpy pyarrow pylance lancedb tantivy
+          python -I -m pip check
+      - name: Run engine tests including the LanceDB migration
+        run: |
+          python -IB - <<'PY'
+          import unittest
+          import lance, lancedb, pyarrow, tantivy
+
+          suite = unittest.defaultTestLoader.discover("tests")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.testsRun or result.skipped:
+              raise SystemExit("CI requires a nonempty test suite with no skips")
+          raise SystemExit(not result.wasSuccessful())
+          PY
+
+  macos:
+    name: Swift app and offline runtime dependencies
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the unsigned app and embedded OCR helper
+        run: |
+          test "$(uname -m)" = arm64
+          xcodebuild -project Andantino.xcodeproj -scheme Andantino \
+            -configuration Release -derivedDataPath .build CODE_SIGNING_ALLOWED=NO build
+          test -x .build/Build/Products/Release/Andantino.app/Contents/Helpers/AndantinoOCR
+      - name: Test native search hits and OCR page selection
+        run: |
+          swiftc -swift-version 6 -target arm64-apple-macosx15.0 \
+            Andantino/Sources/Models.swift Andantino/Sources/SourcePDFView.swift \
+            tests/OCRModel/main.swift -o .build/check-ocr-model
+          .build/check-ocr-model
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          architecture: arm64
+      - name: Resolve app wheels on Apple Silicon
+        run: |
+          python -I -m pip install --dry-run --ignore-installed --only-binary=:all: \
+            -r engine/requirements-app.txt
