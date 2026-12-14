@@ -319,3 +319,24 @@ struct SourceCheck: Equatable {
     let outcome: Outcome
     let checkedAt: Date
 }
+
+/// Missing-file advice belongs to the current results. An independent engine
+/// failure survives dismissal of that advice or a change of folder.
+struct SearchErrors {
+    var engine: String?
+    var missingSourcePath: String?
+
+    var message: String? {
+        guard missingSourcePath != nil else { return engine }
+        return String(localized: "This source is unavailable. Choose “Can I search?”, then “Rescan Folder” and search again.")
+    }
+
+    mutating func clearMissingSource(ifMatching path: String? = nil) {
+        if path == nil || path == missingSourcePath { missingSourcePath = nil }
+    }
+
+    mutating func dismiss() {
+        if missingSourcePath != nil { clearMissingSource() }
+        else { engine = nil }
+    }
+}

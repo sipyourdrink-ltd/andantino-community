@@ -393,7 +393,7 @@ struct SearchView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             Spacer(minLength: 0)
-            Button("Dismiss") { vm.error = nil }
+            Button("Dismiss") { vm.dismissError() }
                 .buttonStyle(.link)
         }
         .padding(.horizontal, 16)

@@ -25,7 +25,9 @@ final class SearchViewModel {
     /// keyboard layout did: the results are for `used`.
     var layoutFix: LayoutFix?
     var isSearching = false
-    var error: String?
+    private var errors = SearchErrors()
+    var error: String? { errors.message }
+    func dismissError() { errors.dismiss() }
     var serverOnline = false
     var docCount = 0
     var isIndexing = false
@@ -193,6 +195,7 @@ final class SearchViewModel {
 
     private func clearSearchResults() {
         invalidateSearch()
+        errors.clearMissingSource()
         results = []
         searchedQuery = nil
         layoutFix = nil
@@ -237,7 +240,7 @@ final class SearchViewModel {
             isIndexing = true  // a run is going; the status poll retries after it
         } catch {
             pendingFolders.removeAll { $0 == next }
-            self.error = error.localizedDescription
+            errors.engine = error.localizedDescription
         }
     }
 
@@ -274,7 +277,7 @@ final class SearchViewModel {
         let generation = searchGeneration
         isSearching = true
         searchStartedAt = Date()
-        error = nil
+        errors.engine = nil
         let request = Task { @MainActor in
             defer {
                 if generation == self.searchGeneration {
@@ -295,7 +298,7 @@ final class SearchViewModel {
             catch { return }
             guard let self, self.searchGeneration == generation, self.isSearching else { return }
             self.stopWaiting()
-            self.error = APIError.searchTimedOut.localizedDescription
+            self.errors.engine = APIError.searchTimedOut.localizedDescription
         }
         await withTaskCancellationHandler {
             await request.value
@@ -324,7 +327,7 @@ final class SearchViewModel {
             show(response, for: used, layoutFix: fix)
         } catch {
             guard canContinueSearch(generation, in: folder) else { return }
-            self.error = error.localizedDescription
+            errors.engine = error.localizedDescription
             results = []
             verdict = nil
             grounding = [:]
@@ -378,9 +381,10 @@ final class SearchViewModel {
         guard let folder = activeFolder, authorizeSource(hit) else { return false }
         guard FileManager.default.fileExists(atPath: hit.path) else {
             recordSourceCheck(.unavailable, for: folder)
-            error = String(localized: "This source is unavailable. Choose “Can I search?”, then “Rescan Folder” and search again.")
+            errors.missingSourcePath = hit.path
             return false
         }
+        errors.clearMissingSource(ifMatching: hit.path)
         return true
     }
 
@@ -422,7 +426,7 @@ final class SearchViewModel {
             if s.error != reportedIndexError {
                 reportedIndexError = s.error
                 if let failure = s.error {
-                    error = String(localized: "A folder could not be indexed: \(failure)")
+                    errors.engine = String(localized: "A folder could not be indexed: \(failure)")
                 }
             }
         } catch {

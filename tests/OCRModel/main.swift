@@ -37,3 +37,24 @@ for item in readinessCases {
     precondition(state.permitsSearch == item.canSearch, item.json)
 }
 print("PASS search and rescan guidance for \(readinessCases.count) folder states")
+
+// Folder switches and scans invalidate the result list. A successful retry
+// clears only the matching path, and dismissing advice keeps any engine error.
+var errors = SearchErrors()
+errors.missingSourcePath = hit.path
+precondition(errors.message != nil)
+errors.clearMissingSource(ifMatching: "/tmp/other.pdf")
+precondition(errors.message != nil)
+errors.clearMissingSource(ifMatching: hit.path)
+precondition(errors.message == nil)
+errors.engine = "Indexing failed"
+errors.missingSourcePath = hit.path
+precondition(errors.message != nil && errors.message != errors.engine)
+errors.clearMissingSource()
+precondition(errors.message == "Indexing failed")
+errors.missingSourcePath = hit.path
+errors.dismiss()
+precondition(errors.message == "Indexing failed")
+errors.dismiss()
+precondition(errors.message == nil)
+print("PASS missing-source recovery, result invalidation and error dismissal")
