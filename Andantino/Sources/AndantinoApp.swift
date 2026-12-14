@@ -49,6 +49,15 @@ struct AndantinoApp: App {
                 }
         }
         .defaultSize(width: 640, height: 600)
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Andantino") {
+                    // AppKit reads the marketing version from CFBundleShortVersionString.
+                    // Keep the internal build number out of the About panel.
+                    NSApp.orderFrontStandardAboutPanel(options: [.version: ""])
+                }
+            }
+        }
 
         MenuBarExtra {
             VStack(alignment: .leading, spacing: 4) {

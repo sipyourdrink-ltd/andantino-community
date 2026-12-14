@@ -159,6 +159,28 @@
         }
       }
     },
+    "About Andantino": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About Andantino"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אודות Andantino"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "О программе Andantino"
+          }
+        }
+      }
+    },
     "Add Folder": {
       "localizations": {
         "en": {
