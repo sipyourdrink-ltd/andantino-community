@@ -52,3 +52,7 @@ Run the commands individually. The last command waits for an MCP client. Run it 
 The local bridge sends matches to the connected client. That client may forward them to a cloud service. Keep the test library separate. Disconnect the client before changing libraries, and check the approved scope before you reconnect.
 
 [Server source](../engine/andantino_bridge.py) · [Back to Andantino](../README.md)
+
+## Scanned PDF pages
+
+An OCR hit can include `ocr_page`, counted from 1. Check the text on that page in the original PDF. Rescan a folder indexed before Preview (6), confirm the selection and reconnect the client.

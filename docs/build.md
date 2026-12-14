@@ -8,11 +8,11 @@ Open Andantino.xcodeproj with Xcode and select the Andantino target. The deploym
 xcodebuild -project Andantino.xcodeproj -scheme Andantino -configuration Release -derivedDataPath .build CODE_SIGNING_ALLOWED=NO build
 ```
 
-This source snapshot includes the Swift client, local search engine, translation helper and read-only MCP bridge. It excludes the private project history, branding artwork, model weights, Python distribution and generated binaries. The standalone client build needs engine resources to search. It will not reproduce the complete signed bundle by itself. Use the [matching Preview](https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.0-preview.5) for the offline payload. Replacing bundle resources invalidates its signature.
+This source snapshot includes the Swift client, local search engine, translation helper and read-only MCP bridge. It excludes the private project history, branding artwork, model weights, Python distribution and generated binaries. The standalone client build needs engine resources to search. It will not reproduce the complete signed bundle by itself. Use the [matching Preview](https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.0-preview.6) for the offline payload. Replacing bundle resources invalidates its signature.
 
 ## Offline resources
 
-For the next build, [prepare the offline OCR resources](ocr-build.md) before signing. The Xcode target embeds the native Apple Vision helper. The offline runtime also needs the Tesseract binding and English, Russian and Hebrew language files.
+For this Preview, [prepare the offline OCR resources](ocr-build.md) before signing. The Xcode target embeds the native Apple Vision helper. The offline runtime also needs the Tesseract binding and English, Russian and Hebrew language files.
 
 The engine scripts live in Contents/Resources/engine. Runtime dependencies are listed in [requirements-app.txt](../engine/requirements-app.txt). The packaged runtime uses CPython 3.11 on arm64. The optional translation helper requires the macOS 26 Translation framework and an installed language pair.
 

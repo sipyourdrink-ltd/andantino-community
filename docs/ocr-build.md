@@ -1,6 +1,6 @@
 # Build the offline OCR resources
 
-This guide is for developers building the next app from source. The published 0.2.0 (5) Preview still needs a text layer. Start with the unsigned [Xcode build](build.md). Work on a disposable build product. Replacing files in a distributed app invalidates its signature.
+This guide covers the OCR components in Andantino 0.2.0 Preview (6). Start with the unsigned [Xcode build](build.md). Work on a disposable build product. Replacing files in a distributed app invalidates its signature.
 
 ## Runtime and helper
 
@@ -39,7 +39,7 @@ Choose one route. Running the tool again verifies the existing set. A mismatch s
 2. Sign the nested libraries, extension and OCR helper before signing the enclosing app. Verify the sealed bundle, notarization and normal macOS launch independently.
 3. Test on an offline Apple Silicon Mac without Homebrew. Confirm the runtime loads its own extension and finds all three language files. Use fictional English, Russian and Hebrew scans, a PDF with both text and scanned pages, and a blank page. Check the source page of each result. Also test with a missing language file in a disposable unsigned build. Failures must be visible and must never cause a network download.
 
-## How the next version handles scans
+## How this Preview handles scans
 
 The normal PDF reader gets the text first. Only pages with no readable text go to OCR. A caption or header can make a page count as text even if the rest is a scan. Existing limits apply. The library tier examines only the first two pages. Encrypted documents are skipped. The original file stays unchanged.
 
