@@ -275,6 +275,11 @@ struct LibraryReadiness: Decodable, Sendable {
         var id: String { reason }
     }
 
+    enum OCRIssue: String, CaseIterable, Sendable {
+        case helper = "ocr-helper-unavailable"
+        case languages = "ocr-languages-unavailable"
+    }
+
     let folder: String?
     let checkedAt: String?
     let ready: Int?
@@ -286,6 +291,14 @@ struct LibraryReadiness: Decodable, Sendable {
     let scopeNotes: [String]?
 
     var scopeTooLarge: Bool { scopeNotes?.contains("scope-too-large") == true }
+
+    // A usable PDF can report a scope warning without being skipped.
+    var ocrIssues: [OCRIssue] {
+        OCRIssue.allCases.filter { issue in
+            scopeNotes?.contains(issue.rawValue) == true
+                || skipped.contains { $0.count > 0 && $0.reason == issue.rawValue }
+        }
+    }
 
     // The engine keeps only the latest completed scan. Switching back to a
     // previously scanned folder can therefore also report "never-scanned".

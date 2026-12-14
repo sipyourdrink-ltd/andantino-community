@@ -313,7 +313,7 @@ class Session:
                 "result": {
                     "protocolVersion": self.version,
                     "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "andantino-local", "version": "0.2.0"},
+                    "serverInfo": {"name": "andantino-local", "version": "0.2.1"},
                 }
             }
         if not self.ready:

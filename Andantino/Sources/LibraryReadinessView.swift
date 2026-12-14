@@ -67,6 +67,7 @@ struct LibraryReadinessView: View {
                             LabeledContent(reason(skip.reason)) {
                                 Text(skip.count, format: .number)
                             }
+                            .accessibilityElement(children: .combine)
                         }
                     }
                 }
@@ -153,7 +154,15 @@ struct LibraryReadinessView: View {
                 Text("Source check: \(sourceCheck.checkedAt.formatted(date: .abbreviated, time: .shortened))")
             }
             Text("Counts cover supported files in this folder and its subfolders.")
-            if hasUnreadableScans {
+            let issues = current?.ocrIssues ?? []
+            if !issues.isEmpty {
+                ForEach(issues, id: \.self) { issue in
+                    Text(reason(issue.rawValue)).fontWeight(.medium)
+                }
+                if current?.scopeTooLarge != true {
+                    Text("Search may miss scanned text. Rescan the folder. If the problem persists, reinstall Andantino and rescan.")
+                }
+            } else if hasUnreadableScans {
                 Text("Some PDF pages were blank or unreadable. Check the scans if text is missing.")
             }
         }
@@ -171,6 +180,8 @@ struct LibraryReadinessView: View {
 
     private func reason(_ code: String) -> LocalizedStringKey {
         switch code {
+        case LibraryReadiness.OCRIssue.helper.rawValue: "Text recognition helper unavailable"
+        case LibraryReadiness.OCRIssue.languages.rawValue: "Limited language support for text recognition"
         case "no-text-layer": "No readable text"
         case "duplicate": "Duplicate"
         case "access", "unreadable": "Could not read file"

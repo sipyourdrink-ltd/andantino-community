@@ -388,11 +388,13 @@ def _one(row: dict) -> dict:
     ocr = {}
     if kind == "pdf":
         text, ocr = kb_ocr.enrich(p, text, note, out["pdf_pages"], tier, CACHE, sha)
+        if ocr.get("ocr_issue"):
+            out["ocr_issue"] = ocr["ocr_issue"]
         if ocr.get("ocr_pages"):
             note = "ocr" if note == "no-text-layer" else f"{note}+ocr"
     out["detected_by"] = f"{out['detected_by']}|{note}"
     if not text.strip():
-        out["skip"] = note if note != "read" else "empty-after-extract"
+        out["skip"] = ocr.get("ocr_issue") or (note if note != "read" else "empty-after-extract")
         return out
     if kind in ("noext", "html"):
         ok, why = K.looks_like_prose(text)

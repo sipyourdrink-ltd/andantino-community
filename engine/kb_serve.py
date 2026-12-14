@@ -153,19 +153,32 @@ def _report_pdf_skips(manifest: Path) -> None:
     """A partial success must not appear as a folder failure in the Mac UI."""
     empty = 0
     other = False
+    issues = set()
     with manifest.open(encoding="utf-8") as rows:
         for line in rows:
             row = json.loads(line)
-            if row.get("kind") == "pdf" and row.get("skip") == "no-text-layer":
+            if row.get("kind") != "pdf":
+                other = True
+                continue
+            reason = row.get("skip")
+            issue = row.get("ocr_issue") or reason
+            if isinstance(issue, str) and issue in kb_readiness.OCR_ISSUES:
+                issues.add(issue)
+            if reason == "no-text-layer" or reason in kb_readiness.OCR_ISSUES:
                 empty += 1
             else:
                 other = True
-    if empty:
+    if issues:
+        message = " ".join(kb_readiness.OCR_ISSUES[issue] for issue in sorted(issues))
+        message += " If this persists, reinstall Andantino and rescan the folder."
+    elif empty:
         message = (f"PDFs skipped: {empty}. No readable text on the pages checked. "
                    "Try a clearer copy or a searchable PDF.")
-        if not other:
-            raise NoSelectableText(message)
-        print(message, file=sys.stderr, flush=True)
+    else:
+        return
+    if not other:
+        raise NoSelectableText(message)
+    print(message, file=sys.stderr, flush=True)
 
 
 def run_index_pipeline(folder: Path, kb_root: Path) -> None:
