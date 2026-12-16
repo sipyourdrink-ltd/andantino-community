@@ -44,6 +44,20 @@ field. The page does not use browser storage, put the key in URLs or follow
 redirects. Close the developer page when the session ends. The Mac app does not
 expose its private session key for this form.
 
+## Folder scope
+
+Without the `folder` query parameter, `/api/search` and `/api/grounding` use the
+entire configured index, including entries retained from earlier scans. The
+developer form at `/` omits `folder`.
+
+To limit search results and grounding counts to one folder, a trusted HTTP
+client must send its absolute path once as `folder` on both routes. If the
+selected folder is unavailable (`409`), check `/api/library-readiness` for
+that folder before retrying with the same `folder` parameter.
+
+The Mac app sends the selected folder on both routes. The MCP bridge checks
+its approved scan independently for `status` and `search`.
+
 ## Boundaries
 
 The server remains bound to `127.0.0.1`. It accepts only local Host names with the
