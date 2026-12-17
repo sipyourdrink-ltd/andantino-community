@@ -19,6 +19,13 @@ SANDBOX_PROFILE = (
 )
 MAX_MESSAGE_BYTES = 128 * 1024
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+MODERN_VERSION = "2026-07-28"
+VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
+CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities"
+CLIENT_KEY = "io.modelcontextprotocol/clientInfo"
+SERVER_KEY = "io.modelcontextprotocol/serverInfo"
+SERVER_INFO = {"name": "andantino-local", "version": "0.2.1"}
+CACHE_FIELDS = {"ttlMs": 0, "cacheScope": "private"}
 ANNOTATIONS = {
     "readOnlyHint": True,
     "destructiveHint": False,
@@ -264,18 +271,64 @@ def unique_members(pairs):
     return result
 
 
-def write_response(output, request_id, payload):
-    print(dump({"jsonrpc": "2.0", "id": request_id, **payload}), file=output)
+def write_response(output, request_id, payload, *, modern=False):
+    response = {"jsonrpc": "2.0", **payload}
+    if request_id is not None or not modern:
+        response["id"] = request_id
+    print(dump(response), file=output, flush=True)
 
 
-def rpc_error(code, message):
-    return {"error": {"code": code, "message": message}}
+def rpc_error(code, message, **data):
+    error = {"code": code, "message": message}
+    if data:
+        error["data"] = data
+    return {"error": error}
 
 
-def call_tool(tools, params):
+def modern_request(method, params):
+    metadata = params.get("_meta") if isinstance(params, dict) else None
+    return method == "server/discover" or (
+        isinstance(metadata, dict)
+        and bool({VERSION_KEY, CAPABILITIES_KEY, CLIENT_KEY}.intersection(metadata))
+    )
+
+
+def metadata_error(params):
+    metadata = params.get("_meta")
+    if not isinstance(metadata, dict) or not isinstance(metadata.get(VERSION_KEY), str):
+        return rpc_error(-32602, "Missing request metadata")
+    if metadata[VERSION_KEY] != MODERN_VERSION:
+        return rpc_error(-32022, "Unsupported per-request protocol version",
+                         supported=[MODERN_VERSION], requested=metadata[VERSION_KEY])
+    if not isinstance(metadata.get(CAPABILITIES_KEY), dict):
+        return rpc_error(-32602, "Missing client capabilities")
+    if CLIENT_KEY in metadata:
+        info = metadata[CLIENT_KEY]
+        if not isinstance(info, dict) or not all(
+            isinstance(info.get(key), str) for key in ("name", "version")
+        ):
+            return rpc_error(-32602, "Invalid client information")
+    return None
+
+
+def call_tool(tools, params, *, modern=False):
     name, arguments = params.get("name"), params.get("arguments", {})
     if not isinstance(arguments, dict) or params.keys() - {"name", "arguments", "_meta"}:
         return rpc_error(-32602, "Invalid tool parameters")
+    if modern:
+        if name == "status":
+            valid = not arguments
+        elif name == "search":
+            query, limit = arguments.get("query"), arguments.get("limit", 5)
+            valid = (
+                not arguments.keys() - {"query", "limit"}
+                and isinstance(query, str) and 1 <= len(query.strip()) <= 500
+                and type(limit) is int and 1 <= limit <= 20
+            )
+        else:
+            valid = False
+        if not valid:
+            return rpc_error(-32602, "Unknown tool or invalid arguments")
     try:
         if name == "status" and not arguments:
             value = tools.status()
@@ -283,7 +336,10 @@ def call_tool(tools, params):
             value = tools.search(arguments.get("query"), arguments.get("limit", 5))
         else:
             raise ValueError("Unknown tool or argument")
-        return {"result": {"content": [{"type": "text", "text": dump(value)}], "isError": False}}
+        result = {"content": [{"type": "text", "text": dump(value)}], "isError": False}
+        if modern:
+            result["structuredContent"] = value
+        return {"result": result}
     except ValueError as exc:
         message = str(exc)
     except Exception:
@@ -296,12 +352,36 @@ class Session:
         self.tools = tools
         self.version = None
         self.ready = False
+        self.modern = False
 
     def notify(self, method):
         if method == "notifications/initialized" and self.version is not None:
             self.ready = True
 
     def request(self, method, params):
+        if modern_request(method, params):
+            self.modern = True
+            error = metadata_error(params)
+            if error:
+                return error
+            if method == "server/discover":
+                result = {"result": {
+                    "supportedVersions": [MODERN_VERSION],
+                    "capabilities": {"tools": {}},
+                    "_meta": {SERVER_KEY: SERVER_INFO},
+                    **CACHE_FIELDS,
+                }}
+            elif method == "tools/list":
+                if "cursor" in params:
+                    return rpc_error(-32602, "Invalid cursor")
+                result = {"result": {"tools": TOOLS, **CACHE_FIELDS}}
+            elif method == "tools/call":
+                result = call_tool(self.tools, params, modern=True)
+            else:
+                return rpc_error(-32601, "Method not found")
+            if "result" in result:
+                result["result"]["resultType"] = "complete"
+            return result
         if method == "ping":
             return {"result": {}}
         if method == "initialize":
@@ -309,11 +389,12 @@ class Session:
             if self.version is not None or not isinstance(proposed, str):
                 return rpc_error(-32602, "Invalid initialization")
             self.version = proposed if proposed in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
+            self.modern = False
             return {
                 "result": {
                     "protocolVersion": self.version,
                     "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "andantino-local", "version": "0.2.1"},
+                    "serverInfo": SERVER_INFO,
                 }
             }
         if not self.ready:
@@ -329,19 +410,27 @@ def stdio(stream, output, tools):
     session = Session(tools)
     while line := stream.readline(MAX_MESSAGE_BYTES + 1):
         if len(line) > MAX_MESSAGE_BYTES:
-            write_response(output, None, rpc_error(-32700, "Message too large"))
+            write_response(output, None, rpc_error(-32700, "Message too large"),
+                           modern=session.modern)
             return
         try:
             message = json.loads(line.decode("utf-8"), object_pairs_hook=unique_members)
         except (UnicodeError, ValueError, RecursionError):
-            write_response(output, None, rpc_error(-32700, "Parse error"))
+            write_response(output, None, rpc_error(-32700, "Parse error"), modern=session.modern)
             continue
+        modern = isinstance(message, dict) and modern_request(
+            message.get("method"), message.get("params")
+        )
         if (
             not isinstance(message, dict)
             or message.get("jsonrpc") != "2.0"
             or not isinstance(message.get("method"), str)
         ):
-            write_response(output, None, rpc_error(-32600, "Invalid request"))
+            request_id = message.get("id") if isinstance(message, dict) else None
+            if not modern or type(request_id) not in (int, str):
+                request_id = None
+            write_response(output, request_id, rpc_error(-32600, "Invalid request"),
+                           modern=modern or session.modern)
             continue
         method = message["method"]
         if "id" not in message:
@@ -349,7 +438,8 @@ def stdio(stream, output, tools):
             continue
         request_id = message["id"]
         if type(request_id) not in (int, str):
-            write_response(output, None, rpc_error(-32600, "Invalid request ID"))
+            write_response(output, None, rpc_error(-32600, "Invalid request ID"),
+                           modern=modern or session.modern)
             continue
         params = message.get("params", {})
         result = (
@@ -357,7 +447,7 @@ def stdio(stream, output, tools):
             if isinstance(params, dict)
             else rpc_error(-32602, "Parameters must be an object")
         )
-        write_response(output, request_id, result)
+        write_response(output, request_id, result, modern=modern)
 
 
 if __name__ == "__main__":

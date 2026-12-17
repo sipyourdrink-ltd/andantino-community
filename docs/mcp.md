@@ -2,6 +2,13 @@
 
 [Install the offline Preview](install.md) first. The bundled MCP server reads one explicitly selected library over standard input and output. It has two tools, `status` and `search`. It cannot index a folder, edit a document or open a PDF for you.
 
+The bridge source supports MCP `2026-07-28`: clients can send `server/discover`,
+`tools/list` and `tools/call` directly with the protocol version and client
+capabilities in each request's `_meta`. The existing `initialize` handshake
+remains available for `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`.
+This source update takes effect in an installed app only after rebuilding it;
+the published Preview download still contains its original bridge.
+
 ## Give your agent this prompt
 
 **We recommend Claude Code.** Paste the prompt into Claude Code or another local coding agent on your Mac. Review the plan before you approve any changes.
