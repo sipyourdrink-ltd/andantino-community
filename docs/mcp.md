@@ -4,6 +4,8 @@
 
 ## Give your agent this prompt
 
+**We recommend Claude Code.** Paste the prompt into Claude Code or another local coding agent on your Mac. Review the plan before you approve any changes.
+
 > Help me set up Andantino on this Mac. Follow https://getandantino.com/llms.txt or the [GitHub installation guide](install.md) if the site is unavailable. Ask before installing, replacing an app or changing client settings. Verify both files and the assembled DMG. Stop on any macOS warning. Use only Bulletin.pdf and Short.pdf from https://github.com/sipyourdrink-ltd/andantino-community/tree/main/docs/examples in a new empty folder. Show me the quote, filename and page for “Nectarine”. Wait for my approval before connecting any other folder or sharing excerpts.
 
 ## Configure a stdio client

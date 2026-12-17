@@ -41,6 +41,8 @@ Once installed, save the [two sample PDFs](docs/examples) in an empty folder. Ch
 
 ## Connect an AI agent
 
+**We recommend Claude Code** for local setup on your Mac. You can also use another local agent that supports MCP over stdio.
+
 Give your agent [the installation instructions](https://getandantino.com/llms.txt) or [configure MCP over stdio](docs/mcp.md). The local bridge reads one approved index. It offers two tools.
 
 | Tool | Example input | Result |
