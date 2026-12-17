@@ -1,6 +1,6 @@
 # Try offline OCR on five fictional PDFs
 
-[Save the five PDFs together](https://github.com/sipyourdrink-ltd/andantino-community/tree/v0.2.0-preview.6/docs/scans) in a new folder. Keep this README and the separate text examples outside it. In Andantino, add the folder and wait for indexing. Four files should be searchable. The blank page has no text to index.
+[Save the five PDFs together](https://github.com/sipyourdrink-ltd/andantino-community/tree/v0.2.1/docs/scans) in a new folder. Keep this README and the separate text examples outside it. In Andantino, add the folder and wait for indexing. Four files should be searchable. The blank page has no text to index.
 
 | Search | Expected source | What to check |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 | `фестиваль` | [mixed.pdf](mixed.pdf), page 3 | Russian scan · 48537 |
 | `הילדים` | [mixed.pdf](mixed.pdf), page 4 | Hebrew scan · 69315 |
 
-Use **Preview Source** to compare a result with the original page. The recognized text can be wrong. On a test Mac the offline engine and the [read-only MCP bridge](../mcp.md) each returned all seven expected sources first. The bridge returned an `ocr_page` value for each scanned result and omitted it for the selectable cover. [blank.pdf](blank.pdf) was skipped.
+Use **Preview Source** to compare a result with the original page. The recognized text can be wrong. In the 0.2.0 Preview test, the offline engine and the [read-only MCP bridge](../mcp.md) each returned all seven expected sources first. The bridge returned an `ocr_page` value for each scanned result and omitted it for the selectable cover. [blank.pdf](blank.pdf) was skipped.
 
 ## File checksums
 

@@ -1,4 +1,4 @@
-# Local HTTP API for source builds
+# Local HTTP API
 
 The native app starts a loopback HTTP engine on an automatically assigned port.
 The current source requires a new random 256-bit capability for every engine
@@ -6,8 +6,8 @@ process. The app sends it through a private stdin pipe and attaches it to every
 API request in the `Authorization: Bearer …` header. It is kept in memory and
 invalidated when the engine stops or exits. A restart creates a new capability.
 
-This protocol is part of the source build. It does not retrofit the already
-published 0.2.0 Preview. Build the Swift client and Python engine from the same
+This protocol ships with 0.2.1 Preview. The older 0.2.0 Preview keeps its
+original local API. Build the Swift client and Python engine from the same
 source revision; an older client cannot use this engine.
 
 ## Developer launch contract

@@ -1,13 +1,13 @@
 #!/bin/bash
-# Andantino 0.2.0 Preview. Keep all work behind the final call for curl | bash.
-base='https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.0-preview.6'
-image=Andantino-0.2.0-6-OCR-Offline-ULMO.dmg
-dir=Andantino-R6-OCR
-size1=1183408772
-size2=1183408771
-sha1=c00c197126a3c0961b5edfaaf4f199179e1941cbcc7ff75140e9af6488cd3878
-sha2=424f174586ea706b702194ebd480897857937eee9a89767870b711bfb1940076
-whole=4c9829f1b643ad27f2cae56081d5cfad6cfbbdc5b097529aaa79d2caaf7190df
+# Andantino 0.2.1 Preview. Keep all work behind the final call for curl | bash.
+base='https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.1'
+image=Andantino-0.2.1.dmg
+dir=Andantino-0.2.1
+size1=1511160163
+size2=1511160162
+sha1=22fe7b0a00e23e070a4daf5ac4585139862fff7de17f936cd4c678a6b23f8133
+sha2=a8abe6d653ee2c8a6f659f27a6d04ddb15bf67a90dcb1cbdbfc369e0a9872ae7
+whole=965b1f12750e3c78fe1786057bdbe2c5a9d2e2946dc2ff3c2b9904258d599872
 system_apps=/Applications
 
 stop() { printf 'Stopped. %s\n' "$1" >&2; exit 1; }
@@ -81,7 +81,7 @@ prepare_image() {
     free_space "$needed"
     download "$image.part01" "$size1" "$sha1"
     download "$image.part02" "$size2" "$sha2"
-    free_space 7864320
+    free_space 9437184
     tmp=$(mktemp ./assembling.XXXXXXXX)
     quarantine "$tmp"
     printf 'Joining the verified parts…\n'
@@ -100,8 +100,8 @@ check_bundle() {
   local app=$1 info="$1/Contents/Info.plist" resources="$1/Contents/Resources"
   [[ -d "$app" && ! -L "$app" && -f "$info" &&
      $(plutil -extract CFBundleIdentifier raw -o - "$info") == com.sipyourdrink.andantino &&
-     $(plutil -extract CFBundleShortVersionString raw -o - "$info") == 0.2.0 &&
-     $(plutil -extract CFBundleVersion raw -o - "$info") == 6 &&
+     $(plutil -extract CFBundleShortVersionString raw -o - "$info") == 0.2.1 &&
+     $(plutil -extract CFBundleVersion raw -o - "$info") == 9 &&
      $(plutil -extract CFBundleExecutable raw -o - "$info") == Andantino &&
      -x "$app/Contents/MacOS/Andantino" && -x "$app/Contents/Helpers/AndantinoOCR" &&
      -s "$resources/engine/kb_serve.py" && -s "$resources/runtime/python-bin" && -d "$resources/models" ]] ||
@@ -123,7 +123,7 @@ install_app() {
   check_app
   if [[ ! -e "$apps" && ! -L "$apps" ]]; then mkdir -m 700 "$apps"; fi
   [[ -d "$apps" && ! -L "$apps" && -w "$apps" ]] || stop "No writable Applications folder."
-  free_space 5505024 "$apps"
+  free_space 6291456 "$apps"
 
   # Check the copy in a private directory on the destination volume before
   # moving it into place. Pass the parent to mv so it cannot nest in an app.
@@ -163,7 +163,7 @@ main() {
   if [[ ! -d "$apps" || -L "$apps" || ! -w "$apps" ]]; then apps="$HOME/Applications"; fi
 
   exec 3<>/dev/tty || stop "Run the command in Terminal."
-  printf '%s\n' 'Andantino 0.2.0 Preview · 2.37 GB from GitHub · both models and offline OCR.' \
+  printf '%s\n' 'Andantino 0.2.1 Preview · 3.02 GB from GitHub · both models and offline OCR.' \
     'This ad hoc build is not notarized. Gatekeeper rejected it during testing.' \
     'If macOS blocks it, the installer keeps the verified image and stops.' >&3
   printf 'Download to ~/Downloads/%s and install in %s if accepted? [y/N] ' "$dir" "$apps" >&3
