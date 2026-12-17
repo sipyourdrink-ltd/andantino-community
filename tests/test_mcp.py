@@ -81,17 +81,25 @@ class MCPTests(unittest.TestCase):
             self.assertEqual(error["code"], -32022)
             self.assertEqual(error["data"], {"supported": [bridge.MODERN_VERSION], "requested": version})
 
-    def test_invalid_calls_and_cursors_do_not_read_the_index(self):
+    def test_unknown_or_malformed_calls_and_cursors_are_protocol_errors(self):
+        for name, arguments in (("other", {}), ([], {}), ({}, {}), ("status", [])):
+            error = self.session.request("tools/call", params(name=name, arguments=arguments))["error"]
+            self.assertEqual(error["code"], -32602)
+        self.assertEqual(self.session.request("tools/list", params(cursor="unissued"))["error"]["code"], -32602)
+        self.assertEqual(self.tools.calls, [])
+
+    def test_known_tool_input_errors_do_not_read_the_index(self):
         for name, arguments in (
-            ("other", {}), ("status", {"index": "other"}),
+            ("status", {"index": "other"}),
             ("search", {"query": ""}), ("search", {"query": "text", "limit": True}),
             ("search", {"query": "text", "limit": 21}),
             ("search", {"query": "text", "folder": "other"}),
         ):
             with self.subTest(name=name, arguments=arguments):
-                error = self.session.request("tools/call", params(name=name, arguments=arguments))["error"]
-                self.assertEqual(error["code"], -32602)
-        self.assertEqual(self.session.request("tools/list", params(cursor="unissued"))["error"]["code"], -32602)
+                result = self.session.request("tools/call", params(name=name, arguments=arguments))["result"]
+                self.assertEqual(result["resultType"], "complete")
+                self.assertTrue(result["isError"])
+                self.assertIn("Invalid arguments", result["content"][0]["text"])
         self.assertEqual(self.tools.calls, [])
 
     def test_library_read_failures_remain_tool_errors(self):

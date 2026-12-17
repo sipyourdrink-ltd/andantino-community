@@ -316,6 +316,8 @@ def call_tool(tools, params, *, modern=False):
     if not isinstance(arguments, dict) or params.keys() - {"name", "arguments", "_meta"}:
         return rpc_error(-32602, "Invalid tool parameters")
     if modern:
+        if not isinstance(name, str) or name not in {"status", "search"}:
+            return rpc_error(-32602, "Unknown tool")
         if name == "status":
             valid = not arguments
         elif name == "search":
@@ -328,7 +330,12 @@ def call_tool(tools, params, *, modern=False):
         else:
             valid = False
         if not valid:
-            return rpc_error(-32602, "Unknown tool or invalid arguments")
+            return {"result": {"isError": True, "content": [{
+                "type": "text",
+                "text": ("Invalid arguments: status accepts no arguments; search requires "
+                         "a query of 1 to 500 nonblank characters and an optional integer "
+                         "limit from 1 to 20. No other arguments are accepted."),
+            }]}}
     try:
         if name == "status" and not arguments:
             value = tools.status()
