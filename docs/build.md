@@ -10,7 +10,7 @@ xcodebuild -project Andantino.xcodeproj -scheme Andantino -configuration Release
 
 This source snapshot includes the Swift client, local search engine, translation helper and read-only MCP bridge. It excludes the private project history, branding artwork, model weights, Python distribution and generated binaries. The standalone client build needs engine resources to search. It will not reproduce the complete signed bundle by itself.
 
-The [source version](versioning.md) can be newer than the download. The [published Preview](https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.0-preview.6) includes its own offline payload. Replacing bundle resources invalidates its signature.
+The [source version](versioning.md) can be newer than the download. The [published Preview](https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.1) includes its own offline payload. Replacing bundle resources invalidates its signature.
 
 Build the Swift client and Python engine from the same revision. The current
 source uses a per-launch credential for the [local HTTP API](local-api.md).

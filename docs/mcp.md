@@ -2,12 +2,12 @@
 
 [Install the offline Preview](install.md) first. The bundled MCP server reads one explicitly selected library over standard input and output. It has two tools, `status` and `search`. It cannot index a folder, edit a document or open a PDF for you.
 
-The bridge source supports MCP `2026-07-28`: clients can send `server/discover`,
+The bridge bundled with **0.2.1 Preview** supports MCP `2026-07-28`: clients can send `server/discover`,
 `tools/list` and `tools/call` directly with the protocol version and client
 capabilities in each request's `_meta`. The existing `initialize` handshake
 remains available for `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`.
-This source update takes effect in an installed app only after rebuilding it;
-the published Preview download still contains its original bridge.
+Install the 0.2.1 Preview to use this bridge. Earlier Preview downloads retain
+their original protocol implementation.
 
 ## Give your agent this prompt
 

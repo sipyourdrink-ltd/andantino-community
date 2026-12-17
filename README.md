@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong><a href="#install-on-mac">Download for Mac</a></strong> &nbsp; · &nbsp;
-  <a href="https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.0-preview.6">0.2.0 Preview</a> &nbsp; · &nbsp;
+  <a href="https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.1">0.2.1 Preview</a> &nbsp; · &nbsp;
   <a href="docs/mcp.md">Connect an AI agent</a> &nbsp; · &nbsp;
   <a href="docs/build.md">Build from source</a>
 </p>
@@ -24,7 +24,7 @@ Remember paying a security deposit, but forgot which file has the receipt? Searc
 
 ## Install on Mac
 
-**0.2.0 Preview · Apple Silicon · macOS 15+ · 2.37 GB** including both search models and offline OCR. Allow 12 GiB of free space.
+**0.2.1 Preview · Apple Silicon · macOS 15+ · 3.02 GB** including both search models and offline OCR. Allow 12 GiB of free space.
 
 > [!IMPORTANT]
 > Gatekeeper rejected this Preview in testing. It has an ad hoc signature, no Developer ID and no Apple notarization. If your Mac blocks it, the installer stops and keeps the verified download. Leave macOS protections enabled. A clean Mac launch is unconfirmed.
@@ -54,8 +54,8 @@ Start with fictional PDFs. A connected client may forward excerpts to its provid
 
 ## Explore the source
 
-The source on `main` is **0.2.1**. The published Mac download is **0.2.0 Preview**.
+The source and published Mac download are **0.2.1**. The download remains a Preview. Earlier **0.2.0 Preview** assets keep their original files.
 
 [SwiftUI app](Andantino/Sources) · [Python engine](engine) · [MCP bridge](engine/andantino_bridge.py) · [Build guide](docs/build.md)
 
-The [MIT license](LICENSE) covers the original code. The [notice](NOTICE.md) explains the separate terms for branding and third-party components. The [release](https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.0-preview.6) includes checksums, source code and third-party notices.
+The [MIT license](LICENSE) covers the original code. The [notice](NOTICE.md) explains the separate terms for branding and third-party components. The [release](https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.1) includes checksums, source code and third-party notices.

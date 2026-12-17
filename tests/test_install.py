@@ -12,7 +12,7 @@ import sys
 import unittest
 
 SCRIPT = (Path(__file__).resolve().parents[1] / "install.sh").read_text()
-IMAGE = "Andantino-0.2.0-6-OCR-Offline-ULMO.dmg"
+IMAGE = "Andantino-0.2.1.dmg"
 PARTS = (b"alpha", b"beta")
 
 # Each simulated Mac command runs in a temporary HOME. The PATH contains no
@@ -35,7 +35,7 @@ case $tool in
     [[ $* == '-q --fail --location --proto =https --proto-redir =https '* ]] || exit 1
     [[ $* == *' --continue-at - '* ]] || exit 1
     while [[ $1 != --output ]]; do shift; done
-    [[ $3 == "https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.0-preview.6/$2" ]] || exit 1
+    [[ $3 == "https://github.com/sipyourdrink-ltd/andantino-community/releases/download/v0.2.1/$2" ]] || exit 1
     bytes=alpha
     if [[ $2 == *.part02 ]]; then bytes=beta; fi
     if [[ $MODE == interrupt && $2 == *.part02 ]]; then printf be > "$2"; exit 18; fi
@@ -59,14 +59,14 @@ case $tool in
         [[ $* == 'attach -readonly -nobrowse -noautoopen -mountpoint '* ]] || exit 1
         cp -R "$HOME/fixture" "$6/Andantino.app" ;;
       detach)
-        [[ $2 == "$HOME/Downloads/Andantino-R6-OCR/.mount."* ]] || exit 1
+        [[ $2 == "$HOME/Downloads/Andantino-0.2.1/.mount."* ]] || exit 1
         rm -rf "$2/Andantino.app" ;;
     esac ;;
   plutil)
     case $2 in
       CFBundleIdentifier) echo com.sipyourdrink.andantino ;;
-      CFBundleShortVersionString) echo 0.2.0 ;;
-      CFBundleVersion) echo "${BUILD:-6}" ;;
+      CFBundleShortVersionString) echo 0.2.1 ;;
+      CFBundleVersion) echo "${BUILD:-9}" ;;
       CFBundleExecutable) echo Andantino ;;
     esac ;;
   codesign) [[ $* == '--verify --deep --strict '* && $MODE != bad_signature ]] || exit 1 ;;
@@ -89,7 +89,7 @@ class InstallTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name).resolve()
         (self.home / "Downloads").mkdir()
-        self.downloads = self.home / "Downloads/Andantino-R6-OCR"
+        self.downloads = self.home / "Downloads/Andantino-0.2.1"
         self.app = self.home / "Applications/Andantino.app"
         self.image = self.downloads / IMAGE
         self.index = self.home / "Library/Application Support/Andantino/kb/existing"
