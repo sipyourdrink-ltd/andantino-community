@@ -10,9 +10,9 @@ Keep `AndantinoOCR` in `Contents/Helpers`. Xcode builds it from [OCR/main.swift]
 
 ## Rebuild tesserocr for macOS 15.0
 
-The staging candidate is `tesserocr-2.13.0-1-cp311-cp311-macosx_15_0_arm64.whl` (SHA-256 `40801b479e567161f1cd8a710086a815c7fb4c0ba83b5cc8fed6c49147d1d0cd`). Two builds on one Apple Silicon Mac produced these bytes. The binding passed isolated OCR checks on macOS 27.2.1. **The complete app still needs testing on macOS 15.0.**
+The staging candidate is `tesserocr-2.13.0-1-cp311-cp311-macosx_15_0_arm64.whl` (SHA-256 `5e057f3f67cbf9b69a74a3a0082e3de2a42c42847eb47e8ed8f4d6a9db513bb0`). Two clean builds on one Apple Silicon Mac produced these bytes. All eleven native images passed the arm64, macOS 15.0 minimum and loader-relative dependency checks. The ten bundled libraries remain byte-identical to the pinned upstream wheel. The binding passed the ten synthetic PDF/OCR checks on macOS 27.2.1. **The complete app still needs testing on macOS 15.0.**
 
-Use native arm64 CPython 3.11 with development headers and pip, Xcode with `xcrun` and TAPI, `uv` and `pkg-config`. The reference build used CPython 3.11.15, Apple Clang and TAPI 21.0.0, macOS SDK 27.2, uv 0.11.3 and pkg-config 3.0.9. Different toolchains may change the digest. Work from a checkout with no whitespace or colons in its path.
+Use native arm64 CPython 3.11 with development headers and pip, Xcode with `xcrun` and TAPI, `uv` and `pkg-config`. The reference build used the portable CPython 3.11.15 from the verified Preview 6 runtime, Xcode 27.3 (27C47), Apple Clang and TAPI 21.0.0, macOS SDK 27.3, uv 0.11.3 and pkg-config 3.0.9. The previous SDK 27.2 candidate had SHA-256 `40801b479e567161f1cd8a710086a815c7fb4c0ba83b5cc8fed6c49147d1d0cd`; published Preview 6 assets remain unchanged. Different toolchains may change the digest. Work from a checkout with no whitespace or colons in its path.
 
 From the repository root, create a new workspace. Only the `download` command fetches the ten [pinned inputs](../tools/tesserocr-inputs.tsv). For a disconnected build, copy the previously downloaded `inputs` directory with its `source` and `tools` subdirectories to `$OCR/inputs` instead of running that command.
 
