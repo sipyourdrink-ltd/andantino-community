@@ -43,8 +43,8 @@ Once installed, save the [two sample PDFs](docs/examples) in an empty folder. Ch
 
 <a href="https://claude.com/">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/andantino-recommends-claude-dark.svg">
-    <img src="docs/assets/andantino-recommends-claude-light.svg" width="232" height="20" alt="Andantino recommends Claude">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/andantino-recommends-claude-dark.svg?v=editorial-2">
+    <img src="docs/assets/andantino-recommends-claude-light.svg?v=editorial-2" width="177" height="20" alt="Andantino recommends Claude">
   </picture>
 </a>
 
