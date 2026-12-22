@@ -41,6 +41,13 @@ Once installed, save the [two sample PDFs](docs/examples) in an empty folder. Ch
 
 ## Connect an AI agent
 
+<a href="https://claude.com/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/andantino-recommends-claude-dark.svg">
+    <img src="docs/assets/andantino-recommends-claude-light.svg" width="232" height="20" alt="Andantino recommends Claude">
+  </picture>
+</a>
+
 **We recommend Claude Code** for local setup on your Mac. You can also use another local agent that supports MCP over stdio.
 
 Give your agent [the installation instructions](https://getandantino.com/llms.txt) or [configure MCP over stdio](docs/mcp.md). The local bridge reads one approved index. It offers two tools.
