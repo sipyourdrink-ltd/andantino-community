@@ -41,12 +41,7 @@ Once installed, save the [two sample PDFs](docs/examples) in an empty folder. Ch
 
 ## Connect an AI agent
 
-<a href="https://claude.com/">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/andantino-recommends-claude-dark.svg?v=editorial-2">
-    <img src="docs/assets/andantino-recommends-claude-light.svg?v=editorial-2" width="177" height="20" alt="Andantino recommends Claude">
-  </picture>
-</a>
+<a href="https://claude.com/#gh-light-mode-only"><img src="docs/assets/andantino-recommends-claude-light.svg?v=editorial-2#gh-light-mode-only" width="177" height="20" alt="Andantino recommends Claude"></a><a href="https://claude.com/#gh-dark-mode-only"><img src="docs/assets/andantino-recommends-claude-dark.svg?v=editorial-2#gh-dark-mode-only" width="177" height="20" alt="Andantino recommends Claude"></a>
 
 **We recommend Claude Code** for local setup on your Mac. You can also use another local agent that supports MCP over stdio.
 
