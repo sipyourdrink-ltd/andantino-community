@@ -159,18 +159,25 @@ enum QueryLayoutFixer {
         }.joined(separator: " ")
     }
 
+    /// The counts of the words that show which layout a spelling belongs to.
+    /// Digits are the same in every layout, so a year says nothing either way.
+    static func wordCounts(in grounding: [String: Int]) -> [Int] {
+        grounding.filter { !$0.key.allSatisfy(\.isNumber) }.map(\.value)
+    }
+
     static func alternatives(for query: String) -> [(script: LayoutScript, text: String)] {
-        guard dominantScript(of: query) != nil,
+        // A slash marks a path, except in Hebrew-script input: the macOS Hebrew
+        // layout prints it on the Q key.
+        guard let sourceScript = dominantScript(of: query),
               !query.contains("@"),
               !query.contains("://"),
-              !query.contains("/"),
+              sourceScript == .hebrew || !query.contains("/"),
               !query.contains("\\")
         else {
             return []
         }
 
         var result: [(script: LayoutScript, text: String)] = []
-        let sourceScript = dominantScript(of: query)!
 
         let targetScripts: [LayoutScript] = [.cyrillic, .latin, .hebrew]
 

@@ -66,6 +66,13 @@ jobs:
             Andantino/Sources/Models.swift Andantino/Sources/SourcePDFView.swift \
             tests/OCRModel/main.swift -o .build/check-ocr-model
           .build/check-ocr-model
+      - name: Test keyboard-layout query repair
+        run: |
+          swiftc -swift-version 6 -parse-as-library -target arm64-apple-macosx15.0 \
+            Andantino/Sources/Models.swift Andantino/Sources/Engine.swift Andantino/Sources/APIClient.swift \
+            Andantino/Sources/QueryLayoutFixer.swift Andantino/Sources/SearchViewModel.swift \
+            tests/LayoutRepair/Checks.swift -o .build/check-layout-repair
+          .build/check-layout-repair
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"

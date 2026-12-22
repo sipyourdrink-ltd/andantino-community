@@ -357,19 +357,20 @@ final class SearchViewModel {
 
     /// The query re-typed in another keyboard layout, when none of the typed
     /// words is in any document and the re-typed ones are. The index decides,
-    /// not a dictionary: it knows the user's own words.
+    /// not a dictionary: it knows the user's own words. Numbers do not count.
     private func otherLayout(for q: String, client: APIClient, folder: URL, generation: Int) async -> String? {
         let candidates = QueryLayoutFixer.alternatives(for: q)
         guard !candidates.isEmpty, canContinueSearch(generation, in: folder) else { return nil }
         let own = try? await client.grounding(query: q, folder: folder)
-        guard canContinueSearch(generation, in: folder),
-              let own, !own.isEmpty, own.values.allSatisfy({ $0 == 0 }) else { return nil }
+        guard canContinueSearch(generation, in: folder), let own else { return nil }
+        let typed = QueryLayoutFixer.wordCounts(in: own)
+        guard !typed.isEmpty, typed.allSatisfy({ $0 == 0 }) else { return nil }
         var best: (text: String, found: Int)?
         for candidate in candidates {
             let counts = try? await client.grounding(query: candidate.text, folder: folder)
             guard canContinueSearch(generation, in: folder) else { return nil }
             guard let counts else { continue }
-            let found = counts.values.filter { $0 > 0 }.count
+            let found = QueryLayoutFixer.wordCounts(in: counts).filter { $0 > 0 }.count
             if found > (best?.found ?? 0) { best = (candidate.text, found) }
         }
         return best?.text
