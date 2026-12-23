@@ -159,15 +159,33 @@ enum QueryLayoutFixer {
         }.joined(separator: " ")
     }
 
-    /// The counts of the words that show which layout a spelling belongs to.
-    /// Digits are the same in every layout, so a year says nothing either way.
-    static func wordCounts(in grounding: [String: Int]) -> [Int] {
-        grounding.filter { !$0.key.allSatisfy(\.isNumber) }.map(\.value)
+    /// Whether the index holds none of the typed words. Digits are the same in
+    /// every layout, so a year that is found says nothing about the words. The
+    /// engine does not count words under three characters: when it counted
+    /// numbers only, they decide.
+    static func isUnknown(_ grounding: [String: Int]) -> Bool {
+        let words = grounding.filter { $0.key.contains(where: \.isLetter) }
+        let judged = words.isEmpty ? grounding : words
+        return !judged.isEmpty && judged.values.allSatisfy { $0 == 0 }
+    }
+
+    /// How many words of a re-typed query the index holds. A slash in Hebrew
+    /// input is the Q key or a path separator. Part of a path can be a word in
+    /// another layout by chance, so one word is enough only if it has the letter
+    /// of that key.
+    static func knownWords(in grounding: [String: Int], typed: String, script: LayoutScript) -> Int {
+        let known = grounding.filter { $0.value > 0 && $0.key.contains(where: \.isLetter) }
+        if typed.contains("/"), known.count == 1,
+           let letter = (script == .latin ? heToUs : heToRu)["/"],
+           !known.keys.contains(where: { $0.contains(letter) }) {
+            return 0
+        }
+        return known.count
     }
 
     static func alternatives(for query: String) -> [(script: LayoutScript, text: String)] {
-        // A slash marks a path, except in Hebrew-script input: the macOS Hebrew
-        // layout prints it on the Q key.
+        // A slash marks a path. In Hebrew-script input it can also be the Q key of
+        // the macOS Hebrew layout; `knownWords` tells which.
         guard let sourceScript = dominantScript(of: query),
               !query.contains("@"),
               !query.contains("://"),
