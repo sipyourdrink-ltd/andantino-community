@@ -126,6 +126,8 @@ class APIBoundaryTests(unittest.TestCase):
                 request.do_GET()
                 request._send_error.assert_not_called()
                 self.assertEqual(request._send_response.call_args.args[0], 200)
+            self.assertEqual(json.loads(request._send_response.call_args.args[2]),
+                             {"grounding": {"fixture": 1}, "words": {"fixture": 1}})
             index.status.assert_called_once_with()
             index.readiness.assert_called_once_with("/synthetic")
             query.assert_called_once_with("fixture", 5, where="synthetic filter")

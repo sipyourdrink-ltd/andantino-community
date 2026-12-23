@@ -89,7 +89,8 @@ actor APIClient {
         }
     }
 
-    /// How many documents hold each word of `query`. Full-text only, so it
+    /// How many indexed passages match each word of `query` that the engine counts:
+    /// not common words or ones under three characters. Full-text only, so it
     /// answers in milliseconds; used to test a query re-typed in another layout.
     func grounding(query: String, folder: URL? = nil) async throws -> GroundingResponse {
         guard var components = URLComponents(url: baseURL.appendingPathComponent("/api/grounding"), resolvingAgainstBaseURL: false) else {
