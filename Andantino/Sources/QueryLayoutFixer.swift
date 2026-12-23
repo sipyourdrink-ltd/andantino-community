@@ -175,18 +175,28 @@ enum QueryLayoutFixer {
         return !judged.isEmpty && judged.values.allSatisfy { $0 == 0 }
     }
 
-    /// How many words of a re-typed query the index holds. A slash in Hebrew
-    /// input is the Q key or a path separator. Part of a path can be a word in
-    /// another layout by chance, so one word is enough only if it has the letter
-    /// of that key.
-    static func knownWords(in counts: GroundingResponse, typed: String, script: LayoutScript) -> Int {
+    /// How many words of a re-typed query the index holds: those that speak for it,
+    /// and all of them, to choose between equals.
+    ///
+    /// A number speaks for it only when nothing typed was found, numbers included.
+    /// It is found now because a word ends elsewhere in this layout: `2024.pdf`
+    /// typed on the Russian layout is the one word `2024юзва`.
+    ///
+    /// A slash in Hebrew input is the Q key or a path separator. Part of a path can
+    /// be a word in another layout by chance, so one word is enough only if it has
+    /// the letter of that key.
+    static func knownWords(in counts: GroundingResponse, own: GroundingResponse, typed: String,
+                           script: LayoutScript) -> (words: Int, all: Int) {
+        let all = counts.grounding.values.count { $0 > 0 }
+        let isPath = typed.contains("/")
+        if !isPath, own.grounding.values.allSatisfy({ $0 == 0 }) { return (all, all) }
         let known = (counts.words ?? [:]).filter { $0.value > 0 }
-        if typed.contains("/"), known.count == 1,
+        if isPath, known.count == 1,
            let letter = (script == .latin ? heToUs : heToRu)["/"],
            !known.keys.contains(where: { $0.contains(letter) }) {
-            return 0
+            return (0, all)
         }
-        return known.count
+        return (known.count, all)
     }
 
     static func alternatives(for query: String) -> [(script: LayoutScript, text: String)] {

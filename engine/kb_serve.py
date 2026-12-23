@@ -83,9 +83,9 @@ def run_kb_query(q: str, k: int, *, where: str | None = None) -> str:
 
 
 def term_counts(q: str, *, where: str | None = None) -> dict:
-    """How many documents hold each content word of `q`, and in `words` each one
-    with a letter without its numbers; full-text only, no models, so a client can
-    try a few spellings of a query in milliseconds."""
+    """How many indexed passages match each content word of `q`, and in `words` each
+    one with a letter without its numbers; full-text only, no models, so a client
+    can try a few spellings of a query in milliseconds."""
     import kb_query  # noqa: PLC0415
 
     table = kb_query.open_table()

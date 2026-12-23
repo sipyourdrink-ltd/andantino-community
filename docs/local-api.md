@@ -55,9 +55,10 @@ client must send its absolute path once as `folder` on both routes. If the
 selected folder is unavailable (`409`), check `/api/library-readiness` for
 that folder before retrying with the same `folder` parameter.
 
-`/api/grounding` returns the number of documents for each word of the query in
-`grounding`. A word with `_`, such as `report_2025`, is found by any part of it.
-In `words`, which leaves out words without a letter, a number is not enough.
+`/api/grounding` returns how many indexed passages match each word of the query,
+up to 200, in `grounding`. A long document has several. A word with `_`, such as
+`report_2025`, is matched by any part of it. In `words`, which leaves out words
+without a letter, a number is not enough.
 
 The Mac app sends the selected folder on both routes. The MCP bridge checks
 its approved scan independently for `status` and `search`.

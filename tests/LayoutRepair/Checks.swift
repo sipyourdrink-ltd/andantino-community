@@ -11,10 +11,12 @@ private enum FixtureFailure: Error { case failed(String) }
 private actor FakeSession: URLSessionProtocol {
     private let folder: String
     private let vocabulary: Set<String>
+    private let sendsWords: Bool
 
-    init(folder: String, vocabulary: Set<String>) {
+    init(folder: String, vocabulary: Set<String>, sendsWords: Bool) {
         self.folder = folder
         self.vocabulary = vocabulary
+        self.sendsWords = sendsWords
     }
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
@@ -37,7 +39,7 @@ private actor FakeSession: URLSessionProtocol {
                 counts[String(word)] = parts.contains { vocabulary.contains(String($0)) } ? 1 : 0
                 if !named.isEmpty { words[String(word)] = named.contains { vocabulary.contains(String($0)) } ? 1 : 0 }
             }
-            body = ["grounding": counts, "words": words]
+            body = sendsWords ? ["grounding": counts, "words": words] : ["grounding": counts]
         default:
             throw FixtureFailure.failed("unexpected request path")
         }
@@ -58,14 +60,20 @@ private struct LayoutRepairChecks {
         defaults.set([folder], forKey: "folders")
         defaults.set(folder, forKey: "activeFolder")
 
-        let session = FakeSession(folder: folder, vocabulary: [
+        func searched(_ typed: String, vocabulary: Set<String>, sendsWords: Bool = true) async throws -> String? {
+            let session = FakeSession(folder: folder, vocabulary: vocabulary, sendsWords: sendsWords)
+            let client = APIClient(port: 1, credential: EngineCredential(), session: session)
+            let model = SearchViewModel(defaults: defaults, client: client)
+            await model.checkStatus()
+            guard model.canSearchActiveFolder else { throw FixtureFailure.failed("synthetic folder is not searchable") }
+            model.query = typed
+            await model.search()
+            return model.searchedQuery
+        }
+        let vocabulary: Set<String> = [
             "question", "report", "йогурт", "net", "pay", "rent", "2024", "договор", "frn", "דוח",
             "tux", "תיק", "בית", "бок", "flag", "рф", "id", "лун",
-        ])
-        let client = APIClient(port: 1, credential: EngineCredential(), session: session)
-        let model = SearchViewModel(defaults: defaults, client: client)
-        await model.checkStatus()
-        guard model.canSearchActiveFolder else { throw FixtureFailure.failed("synthetic folder is not searchable") }
+        ]
 
         // (typed, what the results must belong to, why)
         let cases: [(typed: String, searched: String, name: String)] = [
@@ -106,13 +114,25 @@ private struct LayoutRepairChecks {
             ("ghbdtn@example.test", "ghbdtn@example.test", "an address stays as typed"),
         ]
         var failures: [String] = []
-        for item in cases {
-            model.query = item.typed
-            await model.search()
-            if model.searchedQuery != item.searched {
-                failures.append("\(item.name): «\(item.typed)» searched as «\(model.searchedQuery ?? "nothing")», expected «\(item.searched)»")
-            }
+        func check(_ result: String?, _ item: (typed: String, searched: String, name: String)) {
+            guard result != item.searched else { return }
+            failures.append("\(item.name): «\(item.typed)» searched as «\(result ?? "nothing")», expected «\(item.searched)»")
         }
+        for item in cases { check(try await searched(item.typed, vocabulary: vocabulary), item) }
+
+        // One word is known in each reading. The year is a word of its own only in the English one.
+        let astronomy: Set<String> = ["key", "лун", "2024", "2025"]
+        let files = [
+            ("לקט 2024ץפגכ", "key 2024.pdf", "a file name, nothing in it was found as typed"),
+            ("לקט 2024ץפגכ 2025", "key 2024.pdf 2025", "the same next to a year that was found"),
+        ]
+        for item in files { check(try await searched(item.0, vocabulary: astronomy), item) }
+
+        let old = [
+            ("кузщке", "report", "an engine that does not send `words`"),
+            ("кузщке 2024", "кузщке 2024", "such an engine, and a year that is found"),
+        ]
+        for item in old { check(try await searched(item.0, vocabulary: vocabulary, sendsWords: false), item) }
         // A Latin path is never re-read, even when the other reading is indexed.
         if !QueryLayoutFixer.alternatives(for: "ujljdjq/jnxtn").isEmpty {
             failures.append("a Latin path produced another reading")
@@ -121,6 +141,6 @@ private struct LayoutRepairChecks {
             for failure in failures { print("FAIL \(failure)") }
             exit(1)
         }
-        print("PASS keyboard-layout repair, \(cases.count) queries")
+        print("PASS keyboard-layout repair, \(cases.count + files.count + old.count) queries")
     }
 }

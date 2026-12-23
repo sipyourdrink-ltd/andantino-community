@@ -364,14 +364,14 @@ final class SearchViewModel {
         let own = try? await client.grounding(query: q, folder: folder)
         guard canContinueSearch(generation, in: folder),
               let own, QueryLayoutFixer.isUnknown(own) else { return nil }
-        var best: (text: String, found: Int)?
+        var best: (text: String, found: (words: Int, all: Int))?
         for candidate in candidates {
             let counted = QueryLayoutFixer.wordsToCount(in: candidate.text, typed: q)
             let counts = try? await client.grounding(query: counted, folder: folder)
             guard canContinueSearch(generation, in: folder) else { return nil }
             guard let counts else { continue }
-            let found = QueryLayoutFixer.knownWords(in: counts, typed: q, script: candidate.script)
-            if found > (best?.found ?? 0) { best = (candidate.text, found) }
+            let found = QueryLayoutFixer.knownWords(in: counts, own: own, typed: q, script: candidate.script)
+            if found.words > 0, found > (best?.found ?? (0, 0)) { best = (candidate.text, found) }
         }
         return best?.text
     }
