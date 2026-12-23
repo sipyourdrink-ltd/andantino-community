@@ -3,8 +3,9 @@ import Foundation
 private enum FixtureFailure: Error { case failed(String) }
 
 /// Stands in for the engine. `/api/grounding` counts the words of three or more
-/// characters against a fixed vocabulary, as the engine does against its index.
-/// It has no stop words and does not join combining marks to their letters.
+/// characters against a fixed vocabulary, as the engine does against its index:
+/// a combining mark ends a word, `_` does not, and a word with `_` is found when
+/// any of its parts is. Unlike the engine it has no stop words.
 /// No task is sent to URLSession and no network listener is created.
 private actor FakeSession: URLSessionProtocol {
     private let folder: String
@@ -13,6 +14,14 @@ private actor FakeSession: URLSessionProtocol {
     init(folder: String, vocabulary: Set<String>) {
         self.folder = folder
         self.vocabulary = vocabulary
+    }
+
+    private static func isWordScalar(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+             .decimalNumber, .letterNumber, .otherNumber: true
+        default: scalar == "_"
+        }
     }
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
@@ -29,8 +38,10 @@ private actor FakeSession: URLSessionProtocol {
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)!
                 .queryItems!.first { $0.name == "q" }!.value!
             var counts: [String: Int] = [:]
-            for word in query.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "_" }) where word.count >= 3 {
-                counts[String(word)] = vocabulary.contains(String(word)) ? 1 : 0
+            for scalars in query.lowercased().unicodeScalars.split(whereSeparator: { !Self.isWordScalar($0) })
+            where scalars.count >= 3 {
+                let word = String(scalars)
+                counts[word] = word.split(separator: "_").contains { vocabulary.contains(String($0)) } ? 1 : 0
             }
             body = ["grounding": counts]
         default:
@@ -54,8 +65,8 @@ private struct LayoutRepairChecks {
         defaults.set(folder, forKey: "activeFolder")
 
         let session = FakeSession(folder: folder, vocabulary: [
-            "question", "report", "йогурт", "net", "pay", "rent", "2024", "2024_2025", "договор", "frn", "דוח",
-            "tux", "תיק", "בית", "бок",
+            "question", "report", "йогурт", "net", "pay", "rent", "2024", "договор", "frn", "דוח",
+            "tux", "תיק", "בית", "бок", "flag",
         ])
         let client = APIClient(port: 1, credential: EngineCredential(), session: session)
         let model = SearchViewModel(defaults: defaults, client: client)
@@ -84,6 +95,12 @@ private struct LayoutRepairChecks {
             ("דוח/2024", "דוח/2024", "a correct Hebrew path"),
             ("אוסף/2024", "אוסף/2024", "an unindexed Hebrew path stays although a part of its re-reading is indexed"),
             ("אוסף/מסמכים", "אוסף/מסמכים", "the same with two words"),
+            ("אוסף/דוח_אוסף", "אוסף/דוח_אוסף", "the same when the indexed part is joined to the letter of the slash key"),
+            ("מסמכים/2023_2024", "מסמכים/2023_2024", "the slash joins the letters to a range of years, and a year is found"),
+            ("קבלות/2023_2024", "קבלות/2023_2024", "another such path"),
+            ("rfr;2023_2024", "rfr;2023_2024", "a semicolon joins them in the same way"),
+            ("ьн_адфп", "my_flag", "a name with an underscore is still re-typed"),
+            ("שָׁלוֹם 2024", "שָׁלוֹם 2024", "a word with vowel points is not counted, only the year is"),
             ("12/2024", "12/2024", "a date"),
             ("htgjhn/2024", "htgjhn/2024", "a slash in Latin input is a path and stays as typed"),
             ("ghbdtn@example.test", "ghbdtn@example.test", "an address stays as typed"),

@@ -173,9 +173,18 @@ enum QueryLayoutFixer {
     /// input is the Q key or a path separator. Part of a path can be a word in
     /// another layout by chance, so one word is enough only if it has the letter
     /// of that key.
+    ///
+    /// The engine cuts a word at `_` and counts it when any part is found. A part
+    /// without letters says nothing about the letters beside it, and after a slash
+    /// the part that was found need not be the one with the letter of the key.
     static func knownWords(in grounding: [String: Int], typed: String, script: LayoutScript) -> Int {
-        let known = grounding.filter { $0.value > 0 && $0.key.contains(where: \.isLetter) }
-        if typed.contains("/"), known.count == 1,
+        let hasSlash = typed.contains("/")
+        let known = grounding.filter { word, count in
+            let parts = word.split(separator: "_")
+            return count > 0 && (parts.count == 1 || !hasSlash)
+                && parts.allSatisfy { $0.contains(where: \.isLetter) }
+        }
+        if hasSlash, known.count == 1,
            let letter = (script == .latin ? heToUs : heToRu)["/"],
            !known.keys.contains(where: { $0.contains(letter) }) {
             return 0
