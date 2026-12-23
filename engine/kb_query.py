@@ -296,13 +296,32 @@ def grounding(tbl, query: str, *, where: str | None = None) -> list[tuple[str, i
     for term in dict.fromkeys(w for w in _WORD_RE.findall(query.lower())
                               if w not in _STOP):
         try:
-            search = tbl.search(term, query_type="fts").limit(_DF_CAP).select(["path", "_score"])
-            if where:
-                search = search.where(where, prefilter=True)
-            rows = search.to_list()
-            out.append((term, len(rows)))
+            out.append((term, _count(tbl, term, where)))
         except Exception:  # noqa: BLE001 — no FTS index: report nothing
             return []
+    return out
+
+
+def _count(tbl, text: str, where: str | None) -> int:
+    search = tbl.search(text, query_type="fts").limit(_DF_CAP).select(["path", "_score"])
+    if where:
+        search = search.where(where, prefilter=True)
+    return len(search.to_list())
+
+
+def word_counts(tbl, counts: dict[str, int], *, where: str | None = None) -> dict[str, int]:
+    """The `counts` of `grounding` for its words with a letter, found by more than a number.
+
+    The index holds `report_2025` as two terms, so any document with the year
+    finds it. A number is the same in every keyboard layout and says nothing
+    about the word next to it.
+    """
+    out: dict[str, int] = {}
+    for word, count in counts.items():
+        terms = re.findall(r"[^\W_]+", word)
+        named = [term for term in terms if any(map(str.isalpha, term))]
+        if named:
+            out[word] = _count(tbl, " ".join(named), where) if count and named != terms else count
     return out
 
 

@@ -159,18 +159,59 @@ enum QueryLayoutFixer {
         }.joined(separator: " ")
     }
 
+    /// A re-typed query to count words of. The slash of the typed one can join two
+    /// parts of a path, so there each part of a word with `_` counts for itself.
+    static func wordsToCount(in query: String, typed: String) -> String {
+        typed.contains("/") ? query.replacingOccurrences(of: "_", with: " ", options: .literal) : query
+    }
+
+    /// Whether the index holds none of the typed words. Digits are the same in
+    /// every layout, so a year that is found says nothing about the words. The
+    /// engine does not count words under three characters: when it counted
+    /// numbers only, they decide.
+    static func isUnknown(_ counts: GroundingResponse) -> Bool {
+        let words = counts.words ?? [:]
+        let judged = words.isEmpty ? counts.grounding : words
+        return !judged.isEmpty && judged.values.allSatisfy { $0 == 0 }
+    }
+
+    /// How many words of a re-typed query the index holds: those that speak for it,
+    /// and all of them, to choose between equals.
+    ///
+    /// A number speaks for it only when nothing typed was found, numbers included.
+    /// It is found now because a word ends elsewhere in this layout: `2024.pdf`
+    /// typed on the Russian layout is the one word `2024юзва`.
+    ///
+    /// A slash in Hebrew input is the Q key or a path separator. Part of a path can
+    /// be a word in another layout by chance, so one word is enough only if it has
+    /// the letter of that key.
+    static func knownWords(in counts: GroundingResponse, own: GroundingResponse, typed: String,
+                           script: LayoutScript) -> (words: Int, all: Int) {
+        let all = counts.grounding.values.count { $0 > 0 }
+        let isPath = typed.contains("/")
+        if !isPath, own.grounding.values.allSatisfy({ $0 == 0 }) { return (all, all) }
+        let known = (counts.words ?? [:]).filter { $0.value > 0 }
+        if isPath, known.count == 1,
+           let letter = (script == .latin ? heToUs : heToRu)["/"],
+           !known.keys.contains(where: { $0.contains(letter) }) {
+            return (0, all)
+        }
+        return (known.count, all)
+    }
+
     static func alternatives(for query: String) -> [(script: LayoutScript, text: String)] {
-        guard dominantScript(of: query) != nil,
+        // A slash marks a path. In Hebrew-script input it can also be the Q key of
+        // the macOS Hebrew layout; `knownWords` tells which.
+        guard let sourceScript = dominantScript(of: query),
               !query.contains("@"),
               !query.contains("://"),
-              !query.contains("/"),
+              sourceScript == .hebrew || !query.contains("/"),
               !query.contains("\\")
         else {
             return []
         }
 
         var result: [(script: LayoutScript, text: String)] = []
-        let sourceScript = dominantScript(of: query)!
 
         let targetScripts: [LayoutScript] = [.cyrillic, .latin, .hebrew]
 
