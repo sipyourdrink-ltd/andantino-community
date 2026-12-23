@@ -241,6 +241,9 @@ struct SearchResponse: Codable, Sendable {
 
 struct GroundingResponse: Codable, Sendable {
     let grounding: [String: Int]
+    /// The words with a letter, each counted without the numbers in it: `report_2025`
+    /// is not found when documents have only the year.
+    let words: [String: Int]?
 }
 
 struct ServerStatus: Codable, Sendable {

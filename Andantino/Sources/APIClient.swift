@@ -91,7 +91,7 @@ actor APIClient {
 
     /// How many documents hold each word of `query`. Full-text only, so it
     /// answers in milliseconds; used to test a query re-typed in another layout.
-    func grounding(query: String, folder: URL? = nil) async throws -> [String: Int] {
+    func grounding(query: String, folder: URL? = nil) async throws -> GroundingResponse {
         guard var components = URLComponents(url: baseURL.appendingPathComponent("/api/grounding"), resolvingAgainstBaseURL: false) else {
             throw APIError.invalidURL
         }
@@ -105,7 +105,7 @@ actor APIClient {
         guard let http = response as? HTTPURLResponse else { throw APIError.serverUnreachable }
         guard http.statusCode == 200 else { throw APIError.badStatus(http.statusCode) }
         do {
-            return try JSONDecoder().decode(GroundingResponse.self, from: data).grounding
+            return try JSONDecoder().decode(GroundingResponse.self, from: data)
         } catch {
             throw APIError.decodingFailed(error)
         }

@@ -101,3 +101,32 @@ class LibraryIndexTests(unittest.TestCase):
         counts = query.grounding(query.open_table(), "apple plum", where=where)
         self.assertEqual(dict(counts), {"apple": 1, "plum": 0})
         self.assertEqual(self.labels(plum), original)
+
+    def test_a_number_in_a_name_does_not_count_for_its_words(self):
+        folder, other = self.root / "Papers", self.root / "Other"
+        folder.mkdir()
+        other.mkdir()
+        (folder / "a.txt").write_text("Annual report and the key to chapter Ⅳ of 2024. Draft 1.")
+        (folder / "b.txt").write_text("Кодекс РФ, 2025.")
+        (other / "c.txt").write_text("The word кузщке is in another folder.")
+        self.scan(other)
+        where = self.scan(folder).search_filter(str(folder))
+        found = {
+            "report_2024": 1, "кузщке_2024": 0, "2024_кузщке": 0, "кузщке_2024_2025": 0,  # the year is in a document
+            "акт_рф": 1, "акт_рф_2025": 1,  # a part of two letters counts
+            "кузщке2024": 0, "chapter_ⅳ": 1, "срфзеук_ⅳ": 0,
+        }
+        for query_text, words in [
+            *((name, {name: count}) for name, count in found.items()),
+            ("chapter_Ⅳ", {"chapter_ⅳ": 1}),
+            ("report_2022 report_2023 2024", {"report_2022": 1, "report_2023": 1}),
+            ("2024 2024_2025 ____", {}),
+            # A combining mark ends a word, and one can come from the lower case of a letter.
+            ("key_1\ufe0f\u20e3_draft", {"key_1": 1, "_draft": 1}),
+            ("АФИ\u03062024_кузщке", {"афи": 0, "2024_кузщке": 0}),
+            ("\u01302024_кузщке", {"2024_кузщке": 0}),
+        ]:
+            with self.subTest(query_text):
+                self.assertEqual(serve.term_counts(query_text, where=where)["words"], words)
+        self.assertEqual(serve.term_counts("кузщке_2024 2024", where=where)["grounding"],
+                         {"кузщке_2024": 1, "2024": 1})

@@ -83,13 +83,15 @@ def run_kb_query(q: str, k: int, *, where: str | None = None) -> str:
 
 
 def term_counts(q: str, *, where: str | None = None) -> dict:
-    """How many documents hold each content word of `q`; full-text only, no
-    models, so a client can try a few spellings of a query in milliseconds."""
+    """How many documents hold each content word of `q`, and in `words` each one
+    with a letter without its numbers; full-text only, no models, so a client can
+    try a few spellings of a query in milliseconds."""
     import kb_query  # noqa: PLC0415
 
     table = kb_query.open_table()
-    return dict(kb_query.grounding(table, q, where=where)
-                if where else kb_query.grounding(table, q))
+    counts = dict(kb_query.grounding(table, q, where=where)
+                  if where else kb_query.grounding(table, q))
+    return {"grounding": counts, "words": kb_query.word_counts(table, counts, where=where)}
 
 
 def warm_up() -> None:
@@ -725,10 +727,10 @@ class KBQueryHandler(BaseHTTPRequestHandler):
         if not allowed:
             return
         if where == "":
-            self._send_json(200, {"grounding": {}})
+            self._send_json(200, {"grounding": {}, "words": {}})
             return
         try:
-            self._send_json(200, {"grounding": term_counts(q, where=where) if where else term_counts(q)})
+            self._send_json(200, term_counts(q, where=where) if where else term_counts(q))
         except (Exception, SystemExit) as e:  # noqa: BLE001
             self._send_error(502, "Bad Gateway",
                              {"error": "grounding failed", "details": _first_line(e)})

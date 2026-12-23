@@ -115,7 +115,7 @@ class APIBoundaryTests(unittest.TestCase):
     def test_authorized_read_routes_retain_their_contracts(self):
         with patch.object(serve, "INDEX") as index, \
              patch.object(serve, "run_kb_query", return_value='{"hits": []}') as query, \
-             patch.object(serve, "term_counts", return_value={"fixture": 1}) as terms:
+             patch.object(serve, "term_counts", return_value={"grounding": {"fixture": 1}, "words": {"fixture": 1}}) as terms:
             index.status.return_value = {"indexing": False, "doc_count": 1}
             index.readiness.return_value = {"folder": "/synthetic", "skipped": []}
             index.search_filter.return_value = "synthetic filter"

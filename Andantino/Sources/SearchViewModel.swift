@@ -361,7 +361,7 @@ final class SearchViewModel {
     private func otherLayout(for q: String, client: APIClient, folder: URL, generation: Int) async -> String? {
         let candidates = QueryLayoutFixer.alternatives(for: q)
         guard !candidates.isEmpty, canContinueSearch(generation, in: folder) else { return nil }
-        let own = try? await client.grounding(query: QueryLayoutFixer.wordsToCount(in: q), folder: folder)
+        let own = try? await client.grounding(query: q, folder: folder)
         guard canContinueSearch(generation, in: folder),
               let own, QueryLayoutFixer.isUnknown(own) else { return nil }
         var best: (text: String, found: Int)?
