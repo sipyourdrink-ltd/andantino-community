@@ -4,8 +4,8 @@ private enum FixtureFailure: Error { case failed(String) }
 
 /// Stands in for the engine. `/api/grounding` counts the words of three or more
 /// characters that a fixed vocabulary holds; one with `_` is found when any of its
-/// parts is, a short one too. Stop words are not counted. It is simpler than the
-/// engine: it has two stop words, and a combining mark always stays with its letter.
+/// parts is, a short one too. Stop words are not counted; it has two of them. As in the
+/// engine, a combining mark ends a word, unless it is a Cyrillic one.
 /// No task is sent to URLSession and no network listener is created.
 private actor FakeSession: URLSessionProtocol {
     private let folder: String
@@ -30,7 +30,8 @@ private actor FakeSession: URLSessionProtocol {
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)!
                 .queryItems!.first { $0.name == "q" }!.value!
             var counts: [String: Int] = [:]
-            for word in query.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "_" }) where word.count >= 3 && word != "from" && word != "with" {
+            let pattern = /[\p{L}\p{N}_\u{0400}-\u{04FF}]{3,}/.matchingSemantics(.unicodeScalar)
+            for word in query.lowercased().matches(of: pattern).map(\.output) where word != "from" && word != "with" {
                 counts[String(word)] = word.split(separator: "_").contains { vocabulary.contains(String($0)) } ? 1 : 0
             }
             body = ["grounding": counts]
@@ -56,7 +57,7 @@ private struct LayoutRepairChecks {
 
         let session = FakeSession(folder: folder, vocabulary: [
             "question", "report", "йогурт", "net", "pay", "rent", "2024", "договор", "frn", "דוח",
-            "tux", "תיק", "בית", "бок", "flag", "рф", "id",
+            "tux", "תיק", "בית", "бок", "flag", "рф", "id", "key", "draft", "лун", "faq2024",
         ])
         let client = APIClient(port: 1, credential: EngineCredential(), session: session)
         let model = SearchViewModel(defaults: defaults, client: client)
@@ -95,6 +96,8 @@ private struct LayoutRepairChecks {
             ("туе_2024", "net_2024", "the same when a document holds the year"),
             ("шв_2025", "id_2025", "the same when its other part has two letters"),
             ("акщь_шв", "from_id", "the same when its parts are a stop word and two letters"),
+            ("לקט_1\u{FE0F}\u{20E3}_גרשכא", "key_1\u{FE0F}\u{20E3}_draft", "a digit with combining marks cuts the name in two words"),
+            ("АФИ\u{306}2024_кузщке", "FAQ2024_report", "a decomposed letter cuts the name in front of the year"),
             ("акт_РФ", "акт_РФ", "a correct name of which only the two letters are indexed"),
             ("12/2024", "12/2024", "a date"),
             ("htgjhn/2024", "htgjhn/2024", "a slash in Latin input is a path and stays as typed"),

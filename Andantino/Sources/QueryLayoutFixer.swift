@@ -162,19 +162,26 @@ enum QueryLayoutFixer {
     /// The query to count words of. The engine counts a word with `_` when the
     /// index holds any part of it, so `report_2025` would count for the year alone.
     /// Its numbers are replaced with `_`: the other parts, short ones too, still count.
+    ///
+    /// A word is what `_WORD_RE` in kb_query.py takes for one: a combining mark ends it,
+    /// unless it is a Cyrillic one. So the text is read by scalars, not by characters.
     static func wordsToCount(in query: String) -> String {
-        query.replacing(/[\p{L}\p{M}\p{N}_]+/) { match in
-            guard match.output.contains("_"), match.output.contains(where: \.isLetter) else { return String(match.output) }
-            return match.output.split(separator: "_", omittingEmptySubsequences: false).map { part in
-                part.contains(where: \.isLetter) ? String(part) : String(repeating: "_", count: part.count)
-            }.joined(separator: "_")
+        let word = /[\p{L}\p{N}_\u{0400}-\u{04FF}]+/.matchingSemantics(.unicodeScalar)
+        return query.replacing(word) { match in
+            let parts = match.output.unicodeScalars.split(separator: "_", omittingEmptySubsequences: false)
+            guard parts.count > 1, parts.contains(where: hasLetter) else { return String(match.output) }
+            return parts.map { hasLetter($0) ? String($0) : String(repeating: "_", count: $0.count) }.joined(separator: "_")
         }
+    }
+
+    private static func hasLetter(_ part: Substring.UnicodeScalarView) -> Bool {
+        part.contains(where: \.properties.isAlphabetic)
     }
 
     /// A re-typed query to count words of. The slash of the typed one can join two
     /// parts of a path, so there each part of a word with `_` counts for itself.
     static func wordsToCount(in query: String, typed: String) -> String {
-        typed.contains("/") ? query.replacingOccurrences(of: "_", with: " ") : wordsToCount(in: query)
+        typed.contains("/") ? query.replacingOccurrences(of: "_", with: " ", options: .literal) : wordsToCount(in: query)
     }
 
     /// Whether the index holds none of the typed words. Digits are the same in
