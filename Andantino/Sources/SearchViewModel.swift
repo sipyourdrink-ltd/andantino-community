@@ -361,12 +361,13 @@ final class SearchViewModel {
     private func otherLayout(for q: String, client: APIClient, folder: URL, generation: Int) async -> String? {
         let candidates = QueryLayoutFixer.alternatives(for: q)
         guard !candidates.isEmpty, canContinueSearch(generation, in: folder) else { return nil }
-        let own = try? await client.grounding(query: QueryLayoutFixer.parts(of: q), folder: folder)
+        let own = try? await client.grounding(query: QueryLayoutFixer.wordsToCount(in: q), folder: folder)
         guard canContinueSearch(generation, in: folder),
               let own, QueryLayoutFixer.isUnknown(own) else { return nil }
         var best: (text: String, found: Int)?
         for candidate in candidates {
-            let counts = try? await client.grounding(query: QueryLayoutFixer.parts(of: candidate.text), folder: folder)
+            let counted = QueryLayoutFixer.wordsToCount(in: candidate.text, typed: q)
+            let counts = try? await client.grounding(query: counted, folder: folder)
             guard canContinueSearch(generation, in: folder) else { return nil }
             guard let counts else { continue }
             let found = QueryLayoutFixer.knownWords(in: counts, typed: q, script: candidate.script)

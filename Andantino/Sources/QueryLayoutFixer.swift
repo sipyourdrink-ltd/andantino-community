@@ -161,8 +161,20 @@ enum QueryLayoutFixer {
 
     /// The query to count words of. The engine counts a word with `_` when the
     /// index holds any part of it, so `report_2025` would count for the year alone.
-    static func parts(of query: String) -> String {
-        query.replacingOccurrences(of: "_", with: " ")
+    /// Its numbers are replaced with `_`: the other parts, short ones too, still count.
+    static func wordsToCount(in query: String) -> String {
+        query.replacing(/[\p{L}\p{M}\p{N}_]+/) { match in
+            guard match.output.contains("_"), match.output.contains(where: \.isLetter) else { return String(match.output) }
+            return match.output.split(separator: "_", omittingEmptySubsequences: false).map { part in
+                part.contains(where: \.isLetter) ? String(part) : String(repeating: "_", count: part.count)
+            }.joined(separator: "_")
+        }
+    }
+
+    /// A re-typed query to count words of. The slash of the typed one can join two
+    /// parts of a path, so there each part of a word with `_` counts for itself.
+    static func wordsToCount(in query: String, typed: String) -> String {
+        typed.contains("/") ? query.replacingOccurrences(of: "_", with: " ") : wordsToCount(in: query)
     }
 
     /// Whether the index holds none of the typed words. Digits are the same in

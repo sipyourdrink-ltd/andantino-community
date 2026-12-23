@@ -4,8 +4,8 @@ private enum FixtureFailure: Error { case failed(String) }
 
 /// Stands in for the engine. `/api/grounding` counts the words of three or more
 /// characters that a fixed vocabulary holds; one with `_` is found when any of its
-/// parts is. It is simpler than the engine: it has no stop words, and a combining
-/// mark always stays with its letter.
+/// parts is, a short one too. Stop words are not counted. It is simpler than the
+/// engine: it has two stop words, and a combining mark always stays with its letter.
 /// No task is sent to URLSession and no network listener is created.
 private actor FakeSession: URLSessionProtocol {
     private let folder: String
@@ -30,7 +30,7 @@ private actor FakeSession: URLSessionProtocol {
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)!
                 .queryItems!.first { $0.name == "q" }!.value!
             var counts: [String: Int] = [:]
-            for word in query.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "_" }) where word.count >= 3 {
+            for word in query.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "_" }) where word.count >= 3 && word != "from" && word != "with" {
                 counts[String(word)] = word.split(separator: "_").contains { vocabulary.contains(String($0)) } ? 1 : 0
             }
             body = ["grounding": counts]
@@ -56,7 +56,7 @@ private struct LayoutRepairChecks {
 
         let session = FakeSession(folder: folder, vocabulary: [
             "question", "report", "йогурт", "net", "pay", "rent", "2024", "договор", "frn", "דוח",
-            "tux", "תיק", "בית", "бок", "flag",
+            "tux", "תיק", "בית", "бок", "flag", "рф", "id",
         ])
         let client = APIClient(port: 1, credential: EngineCredential(), session: session)
         let model = SearchViewModel(defaults: defaults, client: client)
@@ -85,13 +85,17 @@ private struct LayoutRepairChecks {
             ("דוח/2024", "דוח/2024", "a correct Hebrew path"),
             ("אוסף/2024", "אוסף/2024", "an unindexed Hebrew path stays although a part of its re-reading is indexed"),
             ("אוסף/מסמכים", "אוסף/מסמכים", "the same with two words"),
-            ("אוסף/דוח_אוסף", "אוסף/דוח_אוסף", "the same when the indexed part is joined to the letter of the slash key"),
+            ("אוסף/מסמך_אוסף", "אוסף/מסמך_אוסף", "the same when the indexed part is joined to the letter of the slash key"),
             ("אוסף/2024 _אוסף", "אוסף/2024 _אוסף", "the same when the indexed part is there twice, once after an underscore"),
             ("מסמכים/2023_2024", "מסמכים/2023_2024", "the slash joins the letters to a range of years, and a year is found"),
             ("קבלות/2023_2024", "קבלות/2023_2024", "another such path"),
             ("rfr;2023_2024", "rfr;2023_2024", "a semicolon joins them in the same way"),
             ("ьн_адфп", "my_flag", "a name with an underscore is still re-typed"),
             ("кузщке_2025", "report_2025", "the same when it ends in a year that no document holds"),
+            ("туе_2024", "net_2024", "the same when a document holds the year"),
+            ("шв_2025", "id_2025", "the same when its other part has two letters"),
+            ("акщь_шв", "from_id", "the same when its parts are a stop word and two letters"),
+            ("акт_РФ", "акт_РФ", "a correct name of which only the two letters are indexed"),
             ("12/2024", "12/2024", "a date"),
             ("htgjhn/2024", "htgjhn/2024", "a slash in Latin input is a path and stays as typed"),
             ("ghbdtn@example.test", "ghbdtn@example.test", "an address stays as typed"),
