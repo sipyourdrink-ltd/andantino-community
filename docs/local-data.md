@@ -34,3 +34,21 @@ Removing a folder from **Folders…** leaves your originals and indexed data in 
 By default, the app may also search in English when it treats a Cyrillic query as Russian. New translations run on this Mac and require macOS 26 or later with the language pair installed. Search works without translation.
 
 The MCP bridge disables translation. The app has no translation switch in Settings. Starting the engine with `KB_XLANG=0` disables translation without clearing the cache.
+
+## Check a language result
+
+Use this **0.2.1 Preview** table to identify the step you are checking. **Unverified** means there is no reviewed result for that step. The interface language is independent of the query. **No catalog** refers to the interface resources in this build. **No default pair** refers to optional query translation.
+
+| Query | Text PDF | Scanned page (OCR) | Interface | Optional translation | Source preview |
+| --- | --- | --- | --- | --- | --- |
+| Simplified Chinese (zh-Hans) | Unverified | Unverified | No catalog | No default pair | Unverified |
+| Traditional Chinese (zh-Hant-TW) | Unverified | Unverified | No catalog | No default pair | Unverified |
+| Hindi (Devanagari) | Unverified | Unverified | No catalog | No default pair | Unverified |
+| Mixed script with a Latin code | Unverified | Unverified | Independent | Unverified | Unverified |
+
+1. Try a distinctive phrase copied from the original page. For a mixed query, try the Latin code alone, then add the surrounding words. Check which words actually appear on the page.
+2. Choose **Preview Source**. Compare the filename, page number and surrounding sentence with the PDF. A short quote or one repeated on several pages can leave the page unknown. Use **Previous Page** or **Next Page** to check manually. For a scan, compare the recognized words with the image.
+3. If **Can I search?** shows **Limited language support for text recognition**, some scans may be incomplete. Choose **Rescan Folder**. If the warning persists, check the original image or try a copy with selectable text. Keep the original.
+4. If the optional translation pair is unavailable, search in the document’s own words. The default extra query is Russian to English. An absent translation does not tell you whether the scan was readable.
+
+[Try the fictional examples and record the result](language-review.md#check-the-page).
