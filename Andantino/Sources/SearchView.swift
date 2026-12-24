@@ -202,9 +202,20 @@ struct SearchView: View {
         } else if vm.results.isEmpty, !vm.isSearching, let searched = vm.searchedQuery {
             ContentUnavailableView {
                 Label("Nothing found for «\(searched)»", systemImage: "magnifyingglass")
+                    .lineLimit(vm.suggestedQuery == nil ? nil : 3)
             } description: {
-                if let folder = vm.activeFolder {
-                    Text("No match in the last completed scan of \(folder.lastPathComponent). Try a name, date, or phrase from that folder.")
+                VStack(spacing: 8) {
+                    if let folder = vm.activeFolder {
+                        Text("No match in the last completed scan of \(folder.lastPathComponent). Try a name, date, or phrase from that folder.")
+                    }
+                    // Not among the actions, where a long title does not wrap. The view does not
+                    // scroll, so a very long query is shortened here and in the title.
+                    if let suggested = vm.suggestedQuery {
+                        Button { vm.searchSuggestion(suggested) } label: {
+                            Text("Search for «\(suggested)»").lineLimit(3).truncationMode(.middle)
+                        }
+                        .buttonStyle(.link)
+                    }
                 }
             } actions: {
                 Button("Edit Search") { focus = .field }
@@ -340,6 +351,12 @@ struct SearchView: View {
                 action: { Task { await vm.searchAsTyped(fix.typed) } }))
         }
         let missing = vm.missingTerms
+        // A near word from the documents is one click away on the same line.
+        let suggested = vm.suggestedQuery
+        let suggestionTitle: LocalizedStringKey? = suggested.map { "Search for «\($0)»" }
+        let searchSuggested: (() -> Void)? = suggested.map { text in
+            { vm.searchSuggestion(text) }
+        }
         let missingList = missing.map { "«\($0)»" }.formatted(.list(type: .and))
         // A word no document holds and the translation that found the results
         // are one story, so they share one line.
@@ -347,7 +364,8 @@ struct SearchView: View {
         if let translation = vm.translation, vm.results.contains(where: { $0.lang == translation.lang }),
            let also = Self.alsoSearched(translation) {
             let text = missing.isEmpty ? also : Text("No document contains \(missingList).") + Text(verbatim: " ") + also
-            out.append(SearchNotice(systemImage: "globe", text: text))
+            out.append(SearchNotice(systemImage: "globe", text: text,
+                                    actionTitle: suggestionTitle, action: searchSuggested))
             translationShown = true
         }
         switch vm.confidence {
@@ -364,7 +382,8 @@ struct SearchView: View {
         }
         if !missing.isEmpty, !translationShown {
             out.append(SearchNotice(systemImage: "text.badge.xmark",
-                                    text: Text("No document contains \(missingList). The results match by meaning or by your other words.")))
+                                    text: Text("No document contains \(missingList). The results match by meaning or by your other words."),
+                                    actionTitle: suggestionTitle, action: searchSuggested))
         }
         return out
     }

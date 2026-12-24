@@ -40,6 +40,7 @@ import kb_readiness  # noqa: E402
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 MAX_BODY = 64 * 1024
+MAX_QUERY_CHARS = 500  # the app repeats it as APIClient.maxQueryLength
 
 
 def read_session_token(stream) -> str:
@@ -72,13 +73,15 @@ SEARCH_LOCK = threading.Lock()
 
 
 def run_kb_query(q: str, k: int, *, where: str | None = None) -> str:
+    """`q` is the query as the client sent it. It is searched without the white
+    space at its ends, and the places in `suggestions` are places in `q`."""
     import kb_query  # noqa: PLC0415 - heavy; the port line must print first
 
     with SEARCH_LOCK:
         # Opened per request: cheap, and it sees a finished index run.
         table = kb_query.open_table()
-        payload = (kb_query.query_payload(table, q, k, where=where)
-                   if where else kb_query.query_payload(table, q, k))
+        payload = (kb_query.query_payload(table, q.strip(), k, where=where, suggest=q)
+                   if where else kb_query.query_payload(table, q.strip(), k, suggest=q))
     return json.dumps(payload, ensure_ascii=False)
 
 
@@ -676,14 +679,16 @@ class KBQueryHandler(BaseHTTPRequestHandler):
 
     def _handle_api_search(self, query_string):
         query_params = parse_qs(query_string, keep_blank_values=True)
-        q = query_params.get("q", [""])[0].strip()
+        asked = query_params.get("q", [""])[0]
+        q = asked.strip()
         k_str = query_params.get("k", ["5"])[0]
 
         if not q:
             self._send_error(400, "Bad Request", {"error": "Query parameter 'q' is required."})
             return
-        if len(q) > 500:
-            self._send_error(400, "Bad Request", {"error": "Query length exceeds 500 characters."})
+        if len(q) > MAX_QUERY_CHARS:
+            self._send_error(400, "Bad Request",
+                             {"error": f"Query length exceeds {MAX_QUERY_CHARS} characters."})
             return
 
         try:
@@ -700,7 +705,7 @@ class KBQueryHandler(BaseHTTPRequestHandler):
                                   "grounding": {}, "translation": None})
             return
         try:
-            search_result = run_kb_query(q, k, where=where) if where else run_kb_query(q, k)
+            search_result = run_kb_query(asked, k, where=where) if where else run_kb_query(asked, k)
             self._send_response(200, "application/json; charset=utf-8", search_result.encode('utf-8'))
         except SystemExit as e:  # kb_query.open_table() exits when there is no index yet
             self._send_error(502, "Bad Gateway",
@@ -720,8 +725,8 @@ class KBQueryHandler(BaseHTTPRequestHandler):
     def _handle_api_grounding(self, query_string):
         params = parse_qs(query_string, keep_blank_values=True)
         q = params.get("q", [""])[0].strip()
-        if not q or len(q) > 500:
-            self._send_error(400, "Bad Request", {"error": "q must be 1-500 characters"})
+        if not q or len(q) > MAX_QUERY_CHARS:
+            self._send_error(400, "Bad Request", {"error": f"q must be 1-{MAX_QUERY_CHARS} characters"})
             return
         allowed, where = self._get_filter(params)
         if not allowed:

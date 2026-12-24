@@ -32,6 +32,7 @@ import math
 import os
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -325,6 +326,213 @@ def word_counts(tbl, counts: dict[str, int], *, where: str | None = None) -> dic
     return out
 
 
+# A word no document holds is often a typo of one the documents do hold. The
+# full-text index cannot list its terms, and in a small probe its fuzzy matching
+# (LanceDB 0.38) missed Hebrew and most Russian typos, so every spelling one
+# edit away is searched as a term of its own, all in one query, and the words
+# are read out of the matching text. No dictionary, nothing added to the index.
+# The letters to add or put in place of another, by the script of the word.
+_ALPHABETS = {"LATIN": "abcdefghijklmnopqrstuvwxyz", "CYRILLIC": "абвгдежзийклмнопрстуфхцчшщъыьэюяё",
+              "HEBREW": "אבגדהוזחטיךכלםמןנסעףפץצקרשת"}
+_NEAR_LENGTHS = range(4, 31)
+_NEAR_WORDS = 3     # missing words looked up per query
+_NEAR_ROWS = 1000   # best-matching chunks whose words are counted
+_TERM_BYTES = 40    # from here on the index leaves a word out, as LanceDB does by default
+_RUN_RE = re.compile(r"\w+")
+# Between two characters of a word these signs do not end it, by their Unicode
+# names, and neither do the accents that stand alone (Sk): both are typed for an
+# apostrophe or for gershayim, some of them twice in a row.
+_SIGN_RE = re.compile("APOSTROPHE|QUOTATION MARK|GERESH|GERSHAYIM|PRIME|DITTO MARK"
+                      "|MIDDLE DOT|ANO TELEIA|DOT OPERATOR|HYPHENATION POINT")
+# Letters in a circle or a square: signs for Python, letters for the index.
+_LETTER_SIGN_RE = re.compile("[\u24b6-\u24e9\U0001f130-\U0001f149\U0001f150-\U0001f169\U0001f170-\U0001f189]")
+# What no white space parts from one of these signs is taken for an address: most
+# e-mail addresses and URLs are found so, `example.org/name` is not.
+_ADDRESS_RE = re.compile(r"\S*(?:@|:/)\S*")
+
+
+def _in_word(char: str) -> bool:
+    """Whether `char` can be part of a word: a letter, a number, a mark, an
+    underscore or another connector, a format or control character that is no
+    white space, or a private-use or unassigned code point."""
+    return (char.isalnum() or _LETTER_SIGN_RE.match(char) is not None
+            or (unicodedata.category(char) in ("Mn", "Mc", "Me", "Pc", "Cf", "Cc", "Co", "Cn") and not char.isspace()))
+
+
+def _past_signs(text: str, at: int, step: int) -> int:
+    """The first place from `at` on, in the direction of `step`, that has none of the
+    signs above. A letter or a mark can have such a name too, for example the
+    Hebrew accent geresh: it is part of a word."""
+    while (0 <= at < len(text) and not _in_word(text[at])
+           and (unicodedata.category(text[at]) == "Sk" or _SIGN_RE.search(unicodedata.name(text[at], "")))):
+        at += step
+    return at
+
+
+def _continues(text: str, at: int, step: int) -> bool:
+    """Whether the word next to `text[at]` goes on there, in the direction of `step`."""
+    at = _past_signs(text, at, step)
+    return 0 <= at < len(text) and _in_word(text[at])
+
+
+def plain_words(text: str, wanted: set[str] | None = None):
+    """The plain words of `text`, each in small letters with its place: unbroken
+    runs of letters, unchanged by NFC, that are not part of something longer and,
+    as written here, not too long for the index. With `wanted`, only those words."""
+    for run in _RUN_RE.finditer(text):
+        word = run[0]
+        low = word.lower()
+        if ((wanted is None or low in wanted) and word.isalpha() and unicodedata.is_normalized("NFC", word)
+                and len(word.encode()) < _TERM_BYTES
+                and not _continues(text, run.start() - 1, -1) and not _continues(text, run.end(), 1)):
+            yield low, run.start()
+
+
+def _scripts(word: str) -> set[str]:
+    """The scripts of its letters, as their Unicode names begin: `é` is LATIN."""
+    return {unicodedata.name(char, "").partition(" ")[0] for char in word}
+
+
+def _widest(word: str) -> str:
+    """`word` with each letter as the capital or the small one, whichever takes
+    more bytes. The longer capitals of `ß`, `k` and `å` are signs of their own,
+    which `upper` does not give. A capital of two characters is not used."""
+    signs = {"ß": "\u1e9e", "k": "\u212a", "å": "\u212b"}
+    pairs = ((char, signs.get(char) or char.upper()) for char in word)
+    return "".join(big if len(big) == 1 and len(big.encode()) > len(char.encode()) else char for char, big in pairs)
+
+
+def one_edit(word: str) -> set[str]:
+    """Every spelling one deletion, insertion, replacement or swap of
+    neighbours away, with the alphabet of every script the word uses."""
+    alphabet = "".join(_ALPHABETS.get(script, "") for script in sorted(_scripts(word)))
+    splits = [(word[:i], word[i:]) for i in range(len(word) + 1)]
+    out = {a + b[1:] for a, b in splits if b}
+    out |= {a + b[1] + b[0] + b[2:] for a, b in splits if len(b) > 1}
+    out |= {a + c + b[1:] for a, b in splits if b for c in alphabet}
+    out |= {a + c + b for a, b in splits for c in alphabet}
+    out.discard(word)
+    return out
+
+
+def _body(row: dict) -> str:
+    """The text of a chunk without the title that the indexer puts before it."""
+    return row["text"].removeprefix(row["heading_path"] + "\n\n")
+
+
+def _edges(text: str, words: set[str]):
+    """The plain words of `text` that are in `words`, each with the sides of the text
+    it stands at: -1, 1, both or none. Signs such as an apostrophe between it and the
+    end change nothing, because they can join it to the next word."""
+    for word, at in plain_words(text, words):
+        yield word, [side for side, cut in ((-1, _past_signs(text, at - 1, -1) < 0),
+                                            (1, _past_signs(text, at + len(word), 1) == len(text))) if cut]
+
+
+def _held(tbl, *columns: str) -> list[str]:
+    """Those of `columns` that the table has, as in `_cols`."""
+    return [column for column in columns if column in tbl.schema.names]
+
+
+def _uncut(tbl, places: list[tuple[str, tuple[str, str], int, list[int]]]):
+    """The word and the path of each place where the document was not cut. A place is
+    (word, file, chunk, sides): the word stands at those sides of the chunk. A file is
+    its path and hash, so another version of it in the index is not asked. An old
+    index has no hashes.
+    The indexer cuts a long paragraph also inside a word, and only its chunks have
+    the same start line. They overlap, so a whole word at a cut is inside the next
+    chunk as well, and is read there if that one matches well enough."""
+    def lines(files: set[tuple[str, str]], numbers: str) -> dict[tuple[tuple[str, str], int], int]:
+        """The start lines of those chunks of `files` whose number is as `numbers` says in SQL."""
+        if not files:
+            return {}
+        paths = ", ".join(sorted({"'" + path.replace("'", "''") + "'" for path, _ in files}))
+        rows = (tbl.search().where(f"path IN ({paths}) AND chunk_idx {numbers}")
+                .select(_held(tbl, "path", "file_sha256", "chunk_idx", "start_line")).limit(tbl.count_rows()).to_list())
+        return {((row["path"], row.get("file_sha256", "")), row["chunk_idx"]): row["start_line"] for row in rows}
+
+    # Only the chunks at the places and next to them: a file can have thousands.
+    near = sorted({chunk + step for _, _, chunk, sides in places for step in (0, *sides)})
+    held = lines({file for _, file, _, _ in places}, f"IN ({', '.join(map(str, near))})")
+    # A chunk that the index leaves out can have been cut from the one at the place.
+    # Behind that one there was such a chunk if the file has a later one.
+    gaps = {(file, chunk) for _, file, chunk, sides in places if 1 in sides and (file, chunk + 1) not in held}
+    last: dict[tuple[str, str], int] = {}
+    for file, number in lines({file for file, _ in gaps}, f"> {min((chunk for _, chunk in gaps), default=0)}"):
+        last[file] = max(number, last.get(file, 0))
+    for word, file, chunk, sides in places:
+        if not any(held[file, chunk + side] == held[file, chunk] if (file, chunk + side) in held
+                   else chunk > 0 if side < 0 else chunk < last.get(file, 0) for side in sides):
+            yield word, file[0]
+
+
+def near_word(tbl, word: str, *, where: str | None = None) -> str | None:
+    """The word one edit from `word` that stands as a plain word in the most
+    documents among the best-matching chunks, or None. Of two in as many it is
+    the first by code points."""
+    from lancedb.query import MatchQuery
+
+    def rows(text: str, limit: int) -> list[dict]:
+        search = (tbl.search(MatchQuery(text, "text")).limit(limit)
+                  .select([*_held(tbl, "path", "file_sha256", "chunk_idx", "heading_path", "text"), "_score"]))
+        if where:
+            search = search.where(where, prefilter=True)
+        return search.to_list()
+
+    edits = one_edit(word)
+    documents: dict[str, set[str]] = {}
+    at_edges: list[tuple[str, tuple[str, str], int, list[int]]] = []
+    for row in rows(" ".join(sorted(edits)), _NEAR_ROWS):
+        path, body = row["path"], _body(row)
+        for found, _ in plain_words(row["text"].removesuffix(body), edits):
+            documents.setdefault(found, set()).add(path)
+        for found, sides in _edges(body, edits):
+            if sides:
+                at_edges.append((found, (path, row.get("file_sha256", "")), row["chunk_idx"], sides))
+            else:
+                documents.setdefault(found, set()).add(path)
+    # A file that has the word inside a chunk counts already.
+    for found, path in _uncut(tbl, [place for place in at_edges if place[1][0] not in documents.get(place[0], ())]):
+        documents.setdefault(found, set()).add(path)
+    # A stop word is never offered. Nor is a word of the matching text that the
+    # index does not hold.
+    ranked = sorted(documents.keys() - _STOP, key=lambda w: (-len(documents[w]), w))
+    return next((w for w in ranked if rows(w, 1)), None)
+
+
+def near_words(tbl, query: str, counts: dict[str, int], *, where: str | None = None) -> list[dict]:
+    """For the plain words of `query` that no document holds by its `counts`, a near
+    word that one does: {"word", "near", "at"}, where `at` lists the places of the
+    plain word in `query`. Only offered to the user: a correct word the documents
+    lack often has a neighbour in them, so the query is never rewritten on its own.
+    A word in an address gets none: with one letter changed it is another address."""
+    addresses = [match.span() for match in _ADDRESS_RE.finditer(query)]
+    places: dict[str, list[int]] = {}
+    for word, at in plain_words(query):
+        if not any(start <= at < end for start, end in addresses):
+            places.setdefault(word, []).append(at)
+    out: list[dict] = []
+    try:
+        # The index leaves out words of 40 bytes or more, as a document writes
+        # them, and stop words unless it was built without that. For those a zero
+        # count does not mean that no document holds the word. Nor is it to be
+        # trusted for other scripts, not even for one letter of a word: Chinese
+        # and Japanese are indexed as whole runs without spaces, also next to
+        # Latin letters, and a Greek final sigma does not match the same word
+        # written in capitals.
+        missing = [word for word in places
+                   if counts.get(word) == 0 and len(word) in _NEAR_LENGTHS
+                   and _scripts(word) <= _ALPHABETS.keys()
+                   and list(tbl.tokenize(_widest(word), column="text"))]
+        for word in missing[:_NEAR_WORDS]:
+            near = near_word(tbl, word, where=where)
+            if near:
+                out.append({"word": word, "near": near, "at": places[word]})
+    except Exception as exc:  # noqa: BLE001 — the results do not depend on it
+        print(f"warning: no spelling suggestion ({exc})", file=sys.stderr)
+    return out
+
+
 def render_grounding(g: list[tuple[str, int]]) -> str | None:
     """One line, or nothing when every word of the question is in the corpus."""
     if not g:
@@ -484,10 +692,12 @@ def confidence(hits: list[dict]) -> str | None:
 
 def query_payload(tbl, q: str, k: int, *, mode: str = "hybrid", where: str | None = None,
                   per_chunk: bool = False, collapse: str = "path", rerank: bool = True,
-                  xlang: bool | None = None) -> dict:
+                  xlang: bool | None = None, suggest: str | None = None) -> dict:
     """What `--json` prints, as a dict: the hits, the grounding report, the
     verdict line and its machine-readable twin `confidence`. Each reranked hit
-    also carries `match`, so a client labels rows with the same thresholds."""
+    also carries `match`, so a client labels rows with the same thresholds.
+    `suggest` is `q` as a client sent it: `suggestions` then offers near indexed
+    words for its missing ones, with their places in it."""
     hits, translation = search_with_translation(
         tbl, q, k=k, mode=mode, where=where, per_chunk=per_chunk,
         collapse=collapse, rerank=rerank, xlang=xlang)
@@ -501,11 +711,15 @@ def query_payload(tbl, q: str, k: int, *, mode: str = "hybrid", where: str | Non
         # The translated words a document holds: a client marks them on a hit
         # in the translation's language, which the question's words never reach.
         translation["grounding"] = scoped_grounding(translation["text"])
-    return {"grounding": scoped_grounding(q) if mode != "vector" else {},
-            "verdict": verdict(hits) if rerank else None,
-            "confidence": confidence(hits) if rerank else None,
-            "translation": translation,
-            "hits": hits}
+    counts = scoped_grounding(q) if mode != "vector" else {}
+    payload = {"grounding": counts,
+               "verdict": verdict(hits) if rerank else None,
+               "confidence": confidence(hits) if rerank else None,
+               "translation": translation,
+               "hits": hits}
+    if suggest is not None:
+        payload["suggestions"] = near_words(tbl, suggest, counts, where=where)
+    return payload
 
 
 def verdict(hits: list[dict]) -> str | None:
