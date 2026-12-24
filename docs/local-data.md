@@ -23,6 +23,48 @@ If nothing is ready, check **Skip reasons** when available and the [tested forma
 
 For [scanned PDFs](ocr-build.md#how-this-preview-handles-scans), use **Preview Source** to check the original page. Recognition of printed English, Russian and Hebrew can miss words.
 
+## Long books
+
+By default only the start of a long book is searchable:
+
+| File | What is indexed |
+| --- | --- |
+| PDF with more than 60 pages, over 12 MB or made by a publisher or LaTeX tool | usually pages 1–2 |
+| PDF from an office tool, up to 120 pages | all pages |
+| PDF over 80 MB | nothing |
+| EPUB up to 4 MB | the first 60,000 characters |
+| EPUB over 4 MB | nothing |
+
+EPUB needs Pandoc.
+
+The source can index long PDF and EPUB books in full. The option is off by default, is stored per folder and is not in the 0.2.1 download. The app has no switch for it.
+
+> **Full-book indexing stores a copy of the text on this Mac. Some licences limit copying. Check yours before you turn it on. Disconnect AI clients if excerpts must not leave.** A connected [AI client](mcp.md) can ask for up to 20 excerpts of 1,600 characters per query, has no total limit and may forward them to its provider.
+
+To turn it on from the command line, quit the app, set `KB` to the index folder and run:
+
+```sh
+python3 engine/kb_harvest.py --kb-root "$KB" --phase walk --root /path/to/books --full-books on
+for phase in extract dedup classify order; do
+  python3 engine/kb_harvest.py --kb-root "$KB" --phase "$phase"
+done
+python3 engine/kb_index.py --kb-root "$KB" --manifest "$KB/harvest/manifest.ordered.jsonl" \
+  --labels "$KB/harvest/manifest.jsonl" --relabel --skipped "$KB/harvest/skipped.jsonl"
+```
+
+Over the [local HTTP API](local-api.md), send `POST /api/index` with `{"folder": "/path/to/books", "full_books": true}`. Later runs that leave out the choice keep it.
+
+To turn it off, run the same steps with `--full-books off`, or send `false`. That run removes the added text and its cached copy. Name the same folder: a book stays in full while any folder that contains it has the option on.
+
+What the option changes:
+
+- EPUB files up to 100 MB are accepted (500 MB unpacked). A PDF over 80 MB is still skipped.
+- One book adds at most 5,000 passages. Indexing takes longer and the index grows.
+- Passages from the added text take at most half of the results while other documents answer. The translated query does not search them.
+- Text recognition of scans is unchanged: in a PDF read for pages 1–2 today, later scanned pages are not recognized. Logs, FB2 and MOBI files keep the old limits.
+
+A folder with more than 1,500 searchable files still cannot be searched on its own.
+
 ## What stays on your Mac
 
 Removing a folder from **Folders…** leaves your originals and indexed data in place. Moving `Andantino.app` to the Trash also leaves these local records behind.
