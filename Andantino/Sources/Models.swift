@@ -154,9 +154,10 @@ struct SearchHit: Codable, Identifiable, Sendable {
     /// A query word reduced to the part its inflections share: Russian and
     /// English endings change ("договор", "договора", "договоре"), so long words
     /// lose their last two letters and five-letter words their last one. Hebrew
-    /// inflects with prefixes, so it is left whole.
+    /// inflects with prefixes, so a word that ends in it is left whole; "הmeeting"
+    /// has an English ending.
     static func stem(_ term: String) -> String {
-        guard !isHebrew(term) else { return term }
+        if let last = term.last(where: \.isLetter), isHebrew(String(last)) { return term }
         switch term.count {
         case 6...: return String(term.dropLast(2))
         case 5: return String(term.dropLast())

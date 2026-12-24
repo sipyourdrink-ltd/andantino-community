@@ -259,6 +259,14 @@ private struct SuggestionChecks {
         await search(wide.typed, grounding: "{\"\(wide.typed)\":0}",
                      suggestions: "[\(offer(wide.typed, wide.held, 0))]", text: wide.held)
         try check(offers(wide.held), "the near word in wide Hebrew letters was not offered")
+        // The ending decides how much of a word is compared, whatever letters come before it.
+        for (term, text, shown) in [("\u{FB22}category", "Entries: \u{FB22}categories.", "\u{FB22}categories"),
+                                    ("הmeeting", "two הmeetings", "הmeetings"),
+                                    ("דוח2025", "see דוח2025", "דוח2025")] {
+            try check(SearchHit.wordRanges(of: term, in: text).map { String(text[$0]) } == [shown],
+                      "\(term) was not found in \(text)")
+        }
+        try check(SearchHit.stem("categoryד") == "categoryד", "a word with a Hebrew ending was cut")
         model.query = "שכ"
         try check(model.suggestedQuery == nil && model.suggestions.isEmpty,
                   "editing the query must withdraw the suggestion")
