@@ -329,6 +329,76 @@ class FullBookTests(BookFixture):
         self.assertEqual([(r["path"], r["chunk_idx"], r["text"]) for r in self.rows()], whole)
 
 
+@unittest.skipUnless(importlib.util.find_spec("lancedb"), "requires the app's LanceDB")
+class RankingTests(BookFixture):
+    """Five books mention the word deep inside; three notes mention it once."""
+
+    def setUp(self):
+        super().setUp()
+        for n in range(3):
+            self.write(f"note{n}.txt", f"Note {n}: the lantern hangs by the north gate of the yard.")
+        for n in range(5):
+            deep = "\n\n" + "A lantern, a lantern and a lantern for the night shift. " * 8
+            self.write(f"book{n}.epub", prose(f"book{n}", 70_000) + deep)
+        self.scan(full_books=True)
+
+    def search(self, k=4, scores=None, word="lantern", **options):
+        def score(_query, ranked):
+            for row, _ in ranked:
+                row["rerank"] = scores(row)
+
+        options = {"mode": "fts", "rerank": scores is not None, "xlang": False, **options}
+        with patch.object(query, "score_rerank", score):
+            hits = query.search(query.open_table(), word, k=k, **options)
+        self.assertEqual(len(hits), len({h["path"] for h in hits}))
+        self.assertFalse(any(key.startswith("_") for h in hits for key in h))
+        return [Path(h["path"]).stem[:4] for h in hits], hits
+
+    def test_notes_keep_half_of_the_results_without_a_reranker(self):
+        kinds, _ = self.search()
+        self.assertEqual(sorted(kinds), ["book", "book", "note", "note"])
+        self.assertEqual(kinds[0], "note")
+        # The stub vectors rank at random here, so compare with the option off:
+        # the best two answers of that search must still be listed.
+        _, on = self.search(mode="hybrid")
+        self.scan(full_books=False)
+        _, off = self.search(k=2, mode="hybrid")
+        self.assertLessEqual({h["path"] for h in off}, {h["path"] for h in on})
+
+    def test_notes_keep_half_when_the_reranker_prefers_the_books(self):
+        def scores(row):
+            return query.RERANK_SURE if "night shift" in row["text"] else query.RERANK_STRONG
+
+        for mode in ("fts", "hybrid"):
+            kinds, _ = self.search(scores=scores, mode=mode)
+            self.assertEqual(kinds.count("note"), 2, mode)
+            self.assertEqual(kinds[0], "book", mode)
+
+    def test_books_take_every_slot_when_no_note_answers(self):
+        def scores(row):
+            return query.RERANK_SURE if "night shift" in row["text"] else query.RERANK_WEAK - 1
+
+        kinds, _ = self.search(scores=scores, mode="hybrid")
+        self.assertEqual(kinds, ["book"] * 4)
+        kinds, hits = self.search(word="shift")
+        self.assertEqual(kinds, ["book"] * 4)
+        self.assertTrue(all("night shift" in h["text"] for h in hits))
+
+    def test_a_deep_passage_wins_over_the_first_pages_of_its_own_book(self):
+        def scores(row):
+            return query.RERANK_SURE if "night shift" in row["text"] else query.RERANK_WEAK - 1
+
+        _, hits = self.search(k=20, scores=scores, mode="hybrid")
+        books = [h for h in hits if Path(h["path"]).suffix == ".epub"]
+        self.assertEqual(len(books), 5)
+        self.assertTrue(all("night shift" in h["text"] for h in books))
+
+    def test_off_again_leaves_the_books_first_pages_only(self):
+        self.scan(full_books=False)
+        kinds, _ = self.search(k=8)
+        self.assertEqual(kinds, ["note"] * 3)
+
+
 class PDFReaderTests(unittest.TestCase):
     def test_a_full_read_asks_both_readers_for_every_page(self):
         with patch.object(K, "_use_pdfkit", return_value=False), \
