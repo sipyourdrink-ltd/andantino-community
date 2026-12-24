@@ -98,6 +98,17 @@ class WalkScopeTests(unittest.TestCase):
         self.assertEqual(skips, {str(self.folder / "borrowed.txt"): "symlink-outside-folder",
                                  str(other / "borrowed.txt"): "symlink-outside-folder"})
 
+    def test_an_unreadable_subfolder_is_recorded(self):
+        kept = self.write(self.folder / "real.txt")
+        locked = self.folder / "Locked"
+        locked.mkdir()
+        self.write(locked / "hidden.txt")
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o700)
+        found, skips = self.walk(self.folder)
+        self.assertEqual(found, {str(kept)})
+        self.assertEqual(skips, {str(locked): "unreadable-folder:PermissionError"})
+
 
 if __name__ == "__main__":
     unittest.main()

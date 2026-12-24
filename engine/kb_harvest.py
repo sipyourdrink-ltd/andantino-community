@@ -208,6 +208,10 @@ def phase_walk(roots: list[Path], out_dir: Path,
     noext_pending: list[Path] = []
     t0 = time.time()
 
+    def unreadable(exc: OSError) -> None:
+        skips.append({"path": str(exc.filename),
+                      "reason": f"unreadable-folder:{exc.__class__.__name__}"})
+
     for root in roots:
         if _prefix_excluded(root):
             skips.append({"path": str(root), "reason": "restricted-path"})
@@ -216,7 +220,7 @@ def phase_walk(roots: list[Path], out_dir: Path,
             skips.append({"path": str(root), "reason": "root-missing"})
             continue
         boundary = root.resolve()
-        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        for dirpath, dirnames, filenames in os.walk(root, onerror=unreadable, followlinks=False):
             d = Path(dirpath)
             keep = []
             for n in dirnames:
