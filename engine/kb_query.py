@@ -345,17 +345,18 @@ _RUN_RE = re.compile(r"\w+")
 _SIGN_RE = re.compile("APOSTROPHE|QUOTATION MARK|GERESH|GERSHAYIM|PRIME|DITTO MARK"
                       "|MIDDLE DOT|ANO TELEIA|DOT OPERATOR|HYPHENATION POINT")
 # Letters in a circle or a square: signs for Python, letters for the index.
-_LETTER_SIGN_RE = re.compile("[\u24b6-\u24e9\U0001f130-\U0001f149\U0001f150-\U0001f169\U0001f170-\U0001f189]")
+_LETTER_SIGNS = frozenset(chr(code) for first, last in ((0x24B6, 0x24E9), (0x1F130, 0x1F149), (0x1F150, 0x1F169),
+                                                        (0x1F170, 0x1F189)) for code in range(first, last + 1))
 # What no white space parts from one of these signs is taken for an address: most
 # e-mail addresses and URLs are found so, `example.org/name` is not.
-_ADDRESS_RE = re.compile(r"\S*(?:@|:/)\S*")
+_ADDRESS_SIGNS = ("@", ":/")
 
 
 def _in_word(char: str) -> bool:
     """Whether `char` can be part of a word: a letter, a number, a mark, an
     underscore or another connector, a format or control character that is no
     white space, or a private-use or unassigned code point."""
-    return (char.isalnum() or _LETTER_SIGN_RE.match(char) is not None
+    return (char.isalnum() or char in _LETTER_SIGNS
             or (unicodedata.category(char) in ("Mn", "Mc", "Me", "Pc", "Cf", "Cc", "Co", "Cn") and not char.isspace()))
 
 
@@ -506,7 +507,7 @@ def near_words(tbl, query: str, counts: dict[str, int], *, where: str | None = N
     plain word in `query`. Only offered to the user: a correct word the documents
     lack often has a neighbour in them, so the query is never rewritten on its own.
     A word in an address gets none: with one letter changed it is another address."""
-    addresses = [match.span() for match in _ADDRESS_RE.finditer(query)]
+    addresses = [run.span() for run in re.finditer(r"\S+", query) if any(sign in run[0] for sign in _ADDRESS_SIGNS)]
     places: dict[str, list[int]] = {}
     for word, at in plain_words(query):
         if not any(start <= at < end for start, end in addresses):
