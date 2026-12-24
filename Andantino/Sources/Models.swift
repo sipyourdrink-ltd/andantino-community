@@ -156,12 +156,20 @@ struct SearchHit: Codable, Identifiable, Sendable {
     /// lose their last two letters and five-letter words their last one. Hebrew
     /// inflects with prefixes, so it is left whole.
     static func stem(_ term: String) -> String {
-        guard !term.unicodeScalars.contains(where: { (0x0590...0x05FF).contains($0.value) }) else { return term }
+        guard !isHebrew(term) else { return term }
         switch term.count {
         case 6...: return String(term.dropLast(2))
         case 5: return String(term.dropLast())
         default: return term
         }
+    }
+
+    /// Whether the word has a Hebrew letter or mark, or only letters in the Hebrew
+    /// presentation forms. One such form in a word of other letters does not count.
+    private static func isHebrew(_ word: String) -> Bool {
+        if word.unicodeScalars.contains(where: { (0x0590...0x05FF).contains($0.value) }) { return true }
+        let letters = word.filter(\.isLetter)
+        return !letters.isEmpty && letters.unicodeScalars.allSatisfy { (0xFB1D...0xFB4F).contains($0.value) }
     }
 
     /// The line as a reader sees it: markdown emphasis, list bullets and heading
@@ -214,18 +222,21 @@ struct SearchResponse: Codable, Sendable {
     var confidence: MatchConfidence?
     /// Nil when the question was searched only as typed.
     var translation: QueryTranslation?
+    /// Near words for query words that no document holds.
+    var suggestions: [QuerySuggestion]?
 
     init(hits: [SearchHit], verdict: String?, grounding: [String: Int]?, confidence: MatchConfidence? = nil,
-         translation: QueryTranslation? = nil) {
+         translation: QueryTranslation? = nil, suggestions: [QuerySuggestion]? = nil) {
         self.hits = hits
         self.verdict = verdict
         self.grounding = grounding
         self.confidence = confidence
         self.translation = translation
+        self.suggestions = suggestions
     }
 
     enum CodingKeys: String, CodingKey {
-        case hits, verdict, grounding, confidence, translation
+        case hits, verdict, grounding, confidence, translation, suggestions
     }
 
     init(from decoder: Decoder) throws {
@@ -236,7 +247,17 @@ struct SearchResponse: Codable, Sendable {
         confidence = (try? c.decodeIfPresent(String.self, forKey: .confidence)).flatMap { $0.flatMap(MatchConfidence.init) }
         // A malformed translation costs the marked words, not the results.
         translation = (try? c.decodeIfPresent(QueryTranslation.self, forKey: .translation)) ?? nil
+        suggestions = (try? c.decodeIfPresent([QuerySuggestion].self, forKey: .suggestions)) ?? nil
     }
+}
+
+/// A query word that no document holds and a word one typing error away that one does.
+struct QuerySuggestion: Codable, Equatable, Sendable {
+    /// The missing word as `grounding` names it.
+    let word: String
+    let near: String
+    /// Where the word stands in the query sent to the engine, in Unicode scalars.
+    let at: [Int]
 }
 
 struct GroundingResponse: Codable, Sendable {

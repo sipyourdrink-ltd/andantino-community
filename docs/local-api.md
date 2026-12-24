@@ -61,6 +61,56 @@ such as `US`, and common words, such as `the` or `where`, are left out. A word
 with `_`, such as `report_2025`, is matched by any part of it. In `words`, which
 also leaves out words without a letter, a number is not enough.
 
+`/api/search` can return in `suggestions` near words for words of the query
+counted in no indexed passage of the folder:
+
+```json
+"suggestions": [{"word": "agrement", "near": "agreement", "at": [0, 15]}]
+```
+
+`word` is the missing word as `grounding` names it, and `near` is a word one
+typing error away that a passage does hold. `at` lists every place where the word
+stands on its own, and not in an address, in `q` as sent, counted in Unicode
+scalar values from 0. The query and the results stay as they are.
+
+Only a word of 4 to 30 Latin, Cyrillic or Hebrew letters that stands on its own
+gets one. A word joined to a digit, a mark, `_` or a Unicode format character,
+such as a zero-width space, gets none, nor does one joined to more letters
+across apostrophes or similar signs, or one with `@` or `:/` before or behind it
+and no white space between them, as in most e-mail addresses and URLs. In an
+address written without these signs, such as `example.org/name`, a word can get
+one. A word typed with a capital `İ` or with a letter as two characters gets
+none. The same goes for words that the index leaves out, or can leave out as a
+file writes them: common English ones such as `there`, with the default index
+settings, and those that can take 40 bytes or more, as 20 Cyrillic or Hebrew
+letters do. Of the missing words that these rules let through, the first three
+in `q` are looked up. The rules for rare characters are in `engine/kb_query.py`.
+
+The near word is read from the 1,000 passages that match best. It stands on its
+own there in the same way, but can have 3 or 31 letters or stand in an address.
+If there are several, the one read in the most files is returned. A word at the
+edge of a passage can be missed there: when the text is cut at that place, as a
+long paragraph is, or when the index leaves out the neighbouring passage. The
+passages of a long paragraph overlap, so a whole word at a cut normally stands
+inside the next one too. A part of a word can still be read when the index leaves
+out every later passage of the document, for example because they look like keys.
+
+Letters are added or replaced only with those of the English, Russian and Hebrew
+alphabets, and only in the scripts that the word already has. So a near word is
+not found when the documents write it only with a ligature or an accented Latin
+letter that the typed word does not have.
+
+The counts and the near words speak for the index, not for the files. A word that
+a file shows can be missing from the index and then get a near word. Examples are
+a word with something written inside it (a hyphen, a line break, an invisible
+character, spaces, markup or an HTML entity), with Hebrew points, stress marks, a
+capital `İ` or a letter written as two characters, or joined to a digit or another
+word, and a word that stands only in certain Markdown headings, such as one with
+no text under it, in a passage left out because it looks like a key, or in a part
+of a long file that the scan does not read. For the same reason `near` can be a
+piece of a word, such as `mation` where a line ends in `infor-`, or the name of an
+HTML entity.
+
 The Mac app sends the selected folder on both routes. The MCP bridge checks
 its approved scan independently for `status` and `search`.
 

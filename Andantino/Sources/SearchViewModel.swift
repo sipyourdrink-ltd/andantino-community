@@ -9,7 +9,8 @@ final class SearchViewModel {
     var query: String {
         get { queryText }
         set {
-            guard newValue != queryText else { return }
+            // `==` takes a composed and a decomposed letter for equal, the index does not.
+            guard !newValue.unicodeScalars.elementsEqual(queryText.unicodeScalars) else { return }
             clearSearchResults()
             queryText = newValue
         }
@@ -21,6 +22,8 @@ final class SearchViewModel {
     var searchedQuery: String?
     var confidence: MatchConfidence?
     var translation: QueryTranslation?
+    /// Near words from the documents for query words that none of them holds.
+    var suggestions: [QuerySuggestion] = []
     /// Set when the typed query matched nothing and the same keys read in another
     /// keyboard layout did: the results are for `used`.
     var layoutFix: LayoutFix?
@@ -201,6 +204,7 @@ final class SearchViewModel {
         searchedQuery = nil
         layoutFix = nil
         translation = nil
+        suggestions = []
         grounding = [:]
         confidence = nil
         verdict = nil
@@ -260,8 +264,59 @@ final class SearchViewModel {
         }
     }
 
+    /// The searched query with its missing words replaced by near words from the
+    /// documents, at the places the engine names; nil when there is none, when a
+    /// place does not hold its word, when the engine would refuse the result as
+    /// too long, or while the folder cannot be searched. It is offered, never
+    /// applied on its own.
+    var suggestedQuery: String? {
+        guard client != nil, canSearchActiveFolder, let searched = searchedQuery else { return nil }
+        let missing = Set(missingTerms)
+        // The engine counts Unicode scalars, not characters.
+        let scalars = Array(searched.unicodeScalars)
+        var places: [(range: Range<Int>, near: String)] = []
+        for suggestion in suggestions where missing.contains(suggestion.word) && !suggestion.near.isEmpty {
+            let length = suggestion.word.unicodeScalars.count
+            for at in suggestion.at {
+                guard at >= 0, at <= scalars.count - length else { return nil }
+                let range = at..<(at + length)
+                var typed = String.UnicodeScalarView()
+                typed.append(contentsOf: scalars[range])
+                guard String(typed).lowercased(with: nil).unicodeScalars.elementsEqual(suggestion.word.unicodeScalars)
+                else { return nil }
+                places.append((range, suggestion.near))
+            }
+        }
+        guard !places.isEmpty else { return nil }
+        var corrected = String.UnicodeScalarView()
+        var end = 0
+        for place in places.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) {
+            guard place.range.lowerBound >= end else { return nil }
+            corrected.append(contentsOf: scalars[end..<place.range.lowerBound])
+            corrected.append(contentsOf: place.near.unicodeScalars)
+            end = place.range.upperBound
+        }
+        corrected.append(contentsOf: scalars[end...])
+        return corrected.count <= APIClient.maxQueryLength ? String(corrected) : nil
+    }
+
     func search() async {
         await search(query, tryOtherLayouts: true)
+    }
+
+    /// Searches for the suggested spelling, at the user's request, if it is still
+    /// the one on offer when the task starts. A new query clears the results, so
+    /// it changes in one step with the start of the search. An edit or another
+    /// search in between takes its place, even when the text is the same again.
+    @discardableResult
+    func searchSuggestion(_ suggested: String) -> Task<Void, Never> {
+        let generation = searchGeneration
+        return Task {
+            guard !Task.isCancelled, generation == searchGeneration, let offered = suggestedQuery,
+                  offered.unicodeScalars.elementsEqual(suggested.unicodeScalars) else { return }
+            query = suggested
+            await search(suggested, tryOtherLayouts: false)
+        }
     }
 
     /// Searches for what the user typed, ignoring the keyboard-layout fix.
@@ -271,7 +326,7 @@ final class SearchViewModel {
     }
 
     private func search(_ text: String, tryOtherLayouts: Bool) async {
-        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = text.trimmingCharacters(in: APIClient.querySpace)
         guard !q.isEmpty, let client, let folder = activeFolder, canSearchActiveFolder else { return }
         guard !Task.isCancelled else { return }
         clearSearchResults()
@@ -334,6 +389,7 @@ final class SearchViewModel {
             grounding = [:]
             confidence = nil
             translation = nil
+            suggestions = []
             layoutFix = nil
             searchedQuery = nil
         }
@@ -346,6 +402,7 @@ final class SearchViewModel {
         grounding = response.grounding ?? [:]
         confidence = response.confidence
         translation = response.translation
+        suggestions = response.suggestions ?? []
         layoutFix = fix
         searchedQuery = searched
         if fix != nil { queryText = searched }

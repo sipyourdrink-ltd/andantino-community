@@ -18,7 +18,8 @@ struct SearchNotice: View {
                 .textSelection(.enabled)
             Spacer(minLength: 0)
             if let actionTitle, let action {
-                Button(actionTitle, action: action)
+                // The title can hold a query of 500 characters.
+                Button(action: action) { Text(actionTitle).lineLimit(3).truncationMode(.middle) }
                     .buttonStyle(.link)
             }
         }

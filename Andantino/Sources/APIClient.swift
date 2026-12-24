@@ -37,6 +37,11 @@ final class LocalSessionDelegate: NSObject, URLSessionTaskDelegate {
 
 actor APIClient {
     static let searchBudget: TimeInterval = 300
+    /// The engine refuses a longer query (MAX_QUERY_CHARS in kb_serve.py).
+    static let maxQueryLength = 500
+    /// What the engine cuts from both ends of a query, `str.strip` in Python, and U+200B.
+    static let querySpace = CharacterSet.whitespacesAndNewlines
+        .union(CharacterSet(charactersIn: "\u{1C}"..."\u{1F}"))
     static let localSession: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -63,17 +68,7 @@ actor APIClient {
     }
 
     func search(query: String, k: Int = 5, folder: URL? = nil) async throws -> SearchResponse {
-        guard var components = URLComponents(url: baseURL.appendingPathComponent("/api/search"), resolvingAgainstBaseURL: false) else {
-            throw APIError.invalidURL
-        }
-        components.queryItems = [
-            URLQueryItem(name: "q", value: query),
-            URLQueryItem(name: "k", value: String(k)),
-        ]
-        if let folder {
-            components.queryItems?.append(URLQueryItem(name: "folder", value: folder.path(percentEncoded: false)))
-        }
-        guard let url = components.url else { throw APIError.invalidURL }
+        let url = try endpoint("/api/search", ["q": query, "k": String(k)], folder: folder)
 
         // The first search after launch can wait for the engine to load its models.
         let request = URLRequest(url: url, timeoutInterval: Self.searchBudget)
@@ -93,14 +88,7 @@ actor APIClient {
     /// not common words or ones under three characters. Full-text only, so it
     /// answers in milliseconds; used to test a query re-typed in another layout.
     func grounding(query: String, folder: URL? = nil) async throws -> GroundingResponse {
-        guard var components = URLComponents(url: baseURL.appendingPathComponent("/api/grounding"), resolvingAgainstBaseURL: false) else {
-            throw APIError.invalidURL
-        }
-        components.queryItems = [URLQueryItem(name: "q", value: query)]
-        if let folder {
-            components.queryItems?.append(URLQueryItem(name: "folder", value: folder.path(percentEncoded: false)))
-        }
-        guard let url = components.url else { throw APIError.invalidURL }
+        let url = try endpoint("/api/grounding", ["q": query], folder: folder)
 
         let (data, response) = try await perform(URLRequest(url: url, timeoutInterval: 10))
         guard let http = response as? HTTPURLResponse else { throw APIError.serverUnreachable }
@@ -128,12 +116,7 @@ actor APIClient {
     }
 
     func libraryReadiness(folder: URL) async throws -> LibraryReadiness {
-        guard var components = URLComponents(url: baseURL.appendingPathComponent("/api/library-readiness"),
-                                            resolvingAgainstBaseURL: false) else {
-            throw APIError.invalidURL
-        }
-        components.queryItems = [URLQueryItem(name: "folder", value: folder.path(percentEncoded: false))]
-        guard let url = components.url else { throw APIError.invalidURL }
+        let url = try endpoint("/api/library-readiness", [:], folder: folder)
         let (data, response) = try await perform(URLRequest(url: url, timeoutInterval: 5))
         guard let http = response as? HTTPURLResponse else { throw APIError.serverUnreachable }
         guard http.statusCode == 200 else { throw APIError.badStatus(http.statusCode) }
@@ -154,6 +137,22 @@ actor APIClient {
 
         guard let http = response as? HTTPURLResponse else { throw APIError.serverUnreachable }
         guard http.statusCode == 202 else { throw APIError.badStatus(http.statusCode) }
+    }
+
+    /// The address of an API call with its parameters. URLComponents leaves a "+"
+    /// in them as it is, and the engine would read that as a space.
+    private func endpoint(_ path: String, _ parameters: KeyValuePairs<String, String>, folder: URL?) throws -> URL {
+        guard var components = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
+            throw APIError.invalidURL
+        }
+        var items = parameters.map { URLQueryItem(name: $0.key, value: $0.value) }
+        if let folder {
+            items.append(URLQueryItem(name: "folder", value: folder.path(percentEncoded: false)))
+        }
+        components.queryItems = items
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        guard let url = components.url else { throw APIError.invalidURL }
+        return url
     }
 
     private func perform(_ request: URLRequest) async throws -> (Data, URLResponse) {
