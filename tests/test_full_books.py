@@ -5,17 +5,22 @@ so no converter, model or Ollama is needed.
 """
 
 from contextlib import redirect_stdout
+from email.message import Message
 import hashlib
 import importlib.util
-from io import StringIO
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
+import signal
+import subprocess
 import sys
 import tempfile
+import threading
+import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 import zipfile
 
 
@@ -397,6 +402,108 @@ class RankingTests(BookFixture):
         self.scan(full_books=False)
         kinds, _ = self.search(k=8)
         self.assertEqual(kinds, ["note"] * 3)
+
+
+class APITests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.folder = self.root / "Orchard"
+        self.folder.mkdir()
+        self.kb = self.root / "kb"
+        self.kb.mkdir()
+
+    def post(self, **extra):
+        body = json.dumps({"folder": str(self.folder), **extra}).encode()
+        request = object.__new__(serve.KBQueryHandler)
+        request.path = "/api/index"
+        request.headers = Message()
+        request.headers["Content-Type"] = "application/json"
+        request.headers["Content-Length"] = str(len(body))
+        request.rfile = BytesIO(body)
+        request._send_error = MagicMock()
+        request._send_response = MagicMock()
+        with patch.object(request, "_local_request_ok", return_value=True), \
+             patch.object(request, "_authenticated", return_value=True), \
+             patch.object(serve, "INDEX") as job:
+            job.kb_root = self.kb
+            request.do_POST()
+        answer = request._send_error if request._send_error.called else request._send_response
+        return answer.call_args.args[0], job.start.call_args_list
+
+    def test_the_api_takes_a_true_or_false_and_nothing_else(self):
+        for extra, choice in (({}, None), ({"full_books": True}, True),
+                              ({"full_books": False}, False)):
+            status, calls = self.post(**extra)
+            self.assertEqual((status, calls[0].args), (202, (self.folder, choice)), extra)
+        for value in (None, "on", "false", 1, 0, []):
+            status, calls = self.post(full_books=value)
+            self.assertEqual((status, calls), (400, []), value)
+
+    def test_the_index_job_hands_the_choice_to_the_pipeline(self):
+        unread = patch.object(serve.kb_readiness, "observed_files", side_effect=OSError)
+        with unread, patch.object(serve, "count_documents", return_value=0), \
+             patch.object(serve, "run_index_pipeline") as run:
+            serve.IndexJob(self.kb)._run(self.folder, True)
+        run.assert_called_once_with(self.folder, self.kb, True)
+
+    def pipeline(self, choice=None):
+        timed, untimed = [], []
+
+        def run(command, **options):
+            timed.append((command, options["timeout"]))
+
+        with patch.object(serve.subprocess, "run", run), \
+             patch.object(serve, "_run_untimed", untimed.append), \
+             patch.object(serve, "_report_pdf_skips"):
+            serve.run_index_pipeline(self.folder, self.kb, choice)
+        return timed, untimed
+
+    def test_without_the_option_every_step_keeps_its_hour(self):
+        for choice in (None, False):
+            timed, untimed = self.pipeline(choice)
+            self.assertEqual(untimed, [])
+            self.assertEqual(timed, [(command, 3600) for command in
+                                     serve.index_commands(self.folder, self.kb, choice)])
+
+    def test_reading_and_embedding_full_books_has_no_time_limit(self):
+        for enabled in (self.folder, self.root, self.folder / "shelf"):
+            (self.kb / K.FULL_BOOKS_SETTINGS).write_text(json.dumps([str(enabled)]))
+            timed, untimed = self.pipeline()
+            self.assertEqual([c[-2:] for c in untimed][0], ["--phase", "extract"], enabled)
+            self.assertTrue(untimed[1][1].endswith("kb_index.py"), enabled)
+            self.assertEqual(len(untimed), 2)
+            self.assertEqual([c[c.index("--phase") + 1] for c, _ in timed],
+                             ["walk", "dedup", "classify", "order"])
+        (self.kb / K.FULL_BOOKS_SETTINGS).write_text(json.dumps([str(self.root / "Other")]))
+        self.assertEqual(self.pipeline()[1], [])
+
+    def test_a_failed_untimed_step_reports_like_a_timed_one(self):
+        with self.assertRaises(subprocess.CalledProcessError) as caught:
+            serve._run_untimed([sys.executable, "-c", "import sys; sys.exit('no room')"])
+        self.assertEqual(caught.exception.stderr.strip(), "no room")
+
+    def test_stopping_the_server_stops_the_running_step(self):
+        errors = []
+
+        def work():
+            try:
+                serve._run_untimed([sys.executable, "-c", "import time; time.sleep(60)"])
+            except subprocess.CalledProcessError as e:
+                errors.append(e.returncode)
+
+        worker = threading.Thread(target=work, daemon=True)
+        worker.start()
+        deadline = time.monotonic() + 20
+        while not serve.UNTIMED_CHILDREN and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.addCleanup(lambda: [c.kill() for c in list(serve.UNTIMED_CHILDREN)])
+        # Only the server module sees the stubs: terminate() needs the real os.kill.
+        with patch.object(serve, "os") as own, patch.object(serve, "signal") as signals:
+            serve.stop_server(signal.SIGTERM, None)
+        worker.join(20)
+        self.assertEqual(errors, [-signal.SIGTERM])
+        signals.signal.assert_called_once_with(signal.SIGTERM, signals.SIG_DFL)
+        own.kill.assert_called_once_with(own.getpid.return_value, signal.SIGTERM)
 
 
 class PDFReaderTests(unittest.TestCase):
