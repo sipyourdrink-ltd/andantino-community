@@ -70,9 +70,11 @@ class WalkScopeTests(unittest.TestCase):
     def test_a_broken_link_is_recorded(self):
         (self.folder / "gone.txt").symlink_to("missing.txt")
         (self.folder / "away.txt").symlink_to(self.outside / "missing.txt")
+        (self.folder / "loop.txt").symlink_to("loop.txt")
         found, skips = self.walk(self.folder)
         self.assertEqual(found, set())
         self.assertEqual(skips, {str(self.folder / "gone.txt"): "stat:FileNotFoundError",
+                                 str(self.folder / "loop.txt"): "stat:OSError",
                                  str(self.folder / "away.txt"): "symlink-outside-folder"})
 
     def test_a_folder_reached_through_a_link_keeps_its_own_files(self):

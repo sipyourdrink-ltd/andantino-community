@@ -215,6 +215,7 @@ def phase_walk(roots: list[Path], out_dir: Path,
         if not root.exists():
             skips.append({"path": str(root), "reason": "root-missing"})
             continue
+        boundary = root.resolve()
         for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
             d = Path(dirpath)
             keep = []
@@ -241,6 +242,10 @@ def phase_walk(roots: list[Path], out_dir: Path,
                 if kind == "?":
                     continue
                 try:
+                    # A linked file is read only if it ends inside the chosen folder.
+                    if p.is_symlink() and not Path(os.path.realpath(p)).is_relative_to(boundary):
+                        skips.append({"path": str(p), "reason": "symlink-outside-folder"})
+                        continue
                     st = p.stat()
                 except OSError as exc:
                     skips.append({"path": str(p), "reason": f"stat:{exc.__class__.__name__}"})
