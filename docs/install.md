@@ -68,3 +68,18 @@ Save the [two fictional PDFs](examples) to a new folder. Open **Folders…** →
 If the result is empty, check the selected folder and rescan. For a clear printed scan, try a distinctive word. In the 0.2.0 Preview test, the engine found the expected page for English, Russian and Hebrew scans and for pages 2–4 in a mixed PDF. A blank scan was skipped. Handwriting and noisy scans may fail.
 
 [Connect an AI agent](mcp.md) · [Release and checksums](https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.1)
+
+## Which languages can I search?
+
+In **0.2.1 Preview**, check each step separately. A PDF with selectable text can use that text. A page made of pixels needs text recognition (OCR). Changing the menu language leaves both paths unchanged.
+
+| Query | Text PDF | Scanned page (OCR) | Interface | Optional translation | Source preview |
+| --- | --- | --- | --- | --- | --- |
+| Simplified Chinese (zh-Hans) | Unverified | Unverified | No catalog | No default pair | Unverified |
+| Traditional Chinese (zh-Hant-TW) | Unverified | Unverified | No catalog | No default pair | Unverified |
+| Hindi (Devanagari) | Unverified | Unverified | No catalog | No default pair | Unverified |
+| Mixed script with a Latin code | Unverified | Unverified | Independent | Unverified | Unverified |
+
+**Unverified** means we lack a reviewed result for that step. **No catalog** means this build has no interface translation for that locale. Its interface resources are English, Russian and Hebrew. A mixed query uses the existing interface. **No default pair** means the app has no automatic translation route for that language. You can still try the original words.
+
+Use the [two fictional text PDFs](examples/README.md) first. For a separate OCR check, put the [fictional scans](scans/README.md) in a different folder. The sample results from 0.2.0 apply only to those examples. See [how to check a page or handle missing language data](local-data.md#check-a-language-result) and the [review checklist](language-review.md).
