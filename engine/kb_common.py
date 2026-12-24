@@ -710,6 +710,42 @@ RESTRICTED_PATH_RE = re.compile(
 MAX_TEXT_BYTES = 4 * 1024 * 1024
 MAX_PDF_BYTES = 80 * 1024 * 1024
 
+# Long books in full. Off unless the user turns it on for a folder; these limits
+# apply only there.
+FULL_BOOKS_SETTINGS = "full_books.json"
+MAX_FULL_EPUB_BYTES = 100 * 1024 * 1024
+MAX_FULL_EPUB_UNPACKED = 500 * 1024 * 1024
+MAX_BOOK_CHUNKS = 5000
+
+
+def full_book_folders(kb_root: Path | None = None) -> list[str]:
+    path = (kb_root or KB_ROOT) / FULL_BOOKS_SETTINGS
+    try:
+        stored = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except ValueError:
+        stored = None
+    # An unreadable setting must not pass for "off": that would delete rows.
+    if not isinstance(stored, list) or not all(isinstance(f, str) for f in stored):
+        raise SystemExit(f"cannot read {path}; fix or remove it")
+    return stored
+
+
+def set_full_books(folder: Path, on: bool) -> None:
+    folders = set(full_book_folders()) - {str(folder)}
+    if on:
+        folders.add(str(folder))
+    path = KB_ROOT / FULL_BOOKS_SETTINGS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staged = path.with_suffix(".tmp")
+    staged.write_text(json.dumps(sorted(folders), ensure_ascii=False), encoding="utf-8")
+    staged.replace(path)
+
+
+def under_full_books(path: str | Path, folders: list[str]) -> bool:
+    return any(Path(path).is_relative_to(folder) for folder in folders)
+
 NON_PROSE_NAMES = {
     "dockerfile", "containerfile", "makefile", "gnumakefile", "cmakelists",
     "license", "licence", "licence-mit", "license-mit", "copying", "copyright",

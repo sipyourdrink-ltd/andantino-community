@@ -16,6 +16,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+import zipfile
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
@@ -54,7 +55,20 @@ def fake_pdf(path, tier):
 
 
 def fake_office(path):
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as book:
+            return book.read("text.txt").decode(), "pandoc-epub"
     return path.read_text(), "pandoc-epub"
+
+
+def heavy_epub(path, text, padding=4 * 1024 * 1024 + 1):
+    """A zip over the 4 MB cap: the text and a block that stands for pictures."""
+    with zipfile.ZipFile(path, "w") as book:
+        book.writestr("text.txt", text)
+        book.writestr("picture.bin", bytes(padding))
+
+
+REAL_EXTRACT_PDF = K.extract_pdf
 
 
 def vector(text):
@@ -133,9 +147,22 @@ class BookFixture(unittest.TestCase):
         self.write("field-guide.pdf", pdf_pages(12, {9: "\n\nThe medlar ledger closed the season."}))
         self.write("note.txt", "Orchard sunrise in the northern valley.")
         self.write("harvest-log.txt", prose("log", 200_000) + "\n\nThe serviceberry tally.")
-        with (self.folder / "heavy-atlas.epub").open("w") as fh:
-            fh.write(prose("atlas", 90_000))
-            fh.write(" " * (4 * 1024 * 1024))
+        heavy_epub(self.folder / "heavy-atlas.epub",
+                   prose("atlas", 90_000) + "\n\nThe whitebeam survey.")
+
+    def head(self):
+        return [{k: v for k, v in r.items() if k not in ("depth", "mtime")}
+                for r in self.rows() if not r.get("depth")]
+
+    def extra(self, path=None):
+        return [r for r in self.rows(path) if r.get("depth") == "extra"]
+
+    def found(self, word):
+        return sorted({Path(r["path"]).name for r in self.rows() if word in r["text"]})
+
+    def assert_no_duplicates(self):
+        keys = [(r["path"], r["chunk_idx"]) for r in self.rows()]
+        self.assertEqual(len(keys), len(set(keys)))
 
 
 @unittest.skipUnless(importlib.util.find_spec("lancedb"), "requires the app's LanceDB")
@@ -156,6 +183,165 @@ GOLDEN = {
                "also_at", "file_kind", "tier", "lang"],
     "cache": ["236e39bb.txt", "bc0d086e.txt", "d7e2acf7.txt", "da845bd8.txt"],
 }
+
+
+@unittest.skipUnless(importlib.util.find_spec("lancedb"), "requires the app's LanceDB")
+class FullBookTests(BookFixture):
+    def test_on_indexes_the_rest_and_keeps_today_s_rows(self):
+        self.library()
+        self.scan()
+        head = self.head()
+        for word in ("quincewood", "medlar", "whitebeam"):
+            self.assertEqual(self.found(word), [])
+        self.embedded.clear()
+        self.scan(full_books=True)
+        self.assertEqual(self.found("quincewood"), ["long-novel.epub"])
+        self.assertEqual(self.found("medlar"), ["field-guide.pdf"])
+        self.assertEqual(self.found("whitebeam"), ["heavy-atlas.epub"])
+        self.assertEqual(self.head(), head)
+        # Only the added rows were embedded.
+        self.assertEqual(len(self.embedded), len(self.extra()))
+        self.assert_no_duplicates()
+
+    def test_the_setting_is_stored_for_the_folder(self):
+        self.library()
+        self.scan(full_books=True)
+        total = len(self.rows())
+        self.embedded.clear()
+        self.scan()
+        self.assertEqual(len(self.rows()), total)
+        self.assertEqual(self.embedded, [])
+        other = self.root / "Vineyard"
+        other.mkdir()
+        self.write("long-story.epub", prose("story", 90_000), folder=other)
+        self.scan(folder=other)
+        self.assertEqual(self.extra(other / "long-story.epub"), [])
+        self.assertEqual(len([r for r in self.rows() if "Orchard" in r["path"]]), total)
+
+    def test_off_removes_the_added_rows_caches_and_old_versions(self):
+        self.library()
+        self.scan()
+        head, caches = self.head(), self.cache_names()
+        self.scan(full_books=True)
+        self.assertGreater(len(self.cache_names()), len(caches))
+        self.embedded.clear()
+        self.scan(full_books=False)
+        self.assertEqual(self.extra(), [])
+        self.assertEqual(self.head(), head)
+        self.assertEqual(self.embedded, [])
+        self.assertEqual(self.cache_names(), caches)
+        self.assertEqual(len(query.open_table().list_versions()), 1)
+
+    def test_logs_and_text_files_keep_the_cut(self):
+        self.library()
+        for name in ("old.fb2", "old.mobi"):
+            self.write(name, prose("old", 2_000))
+        self.scan(full_books=True)
+        self.assertEqual(self.found("serviceberry"), [])
+        names = {Path(r["path"]).name for r in self.rows()}
+        self.assertFalse(names & {"old.fb2", "old.mobi"})
+        self.assertEqual({Path(r["path"]).suffix for r in self.extra()}, {".epub", ".pdf"})
+
+    def test_a_blank_start_does_not_hide_the_rest_of_a_book(self):
+        book = self.write("scanned-cover.pdf", "\f\f" + pdf_pages(8, {6: "\n\nThe sloe count."}))
+        self.scan()
+        self.assertEqual(self.found("sloe"), [])
+        self.scan(full_books=True)
+        self.assertEqual(self.found("sloe"), [book.name])
+        self.scan(full_books=False)
+        self.assertEqual(self.found("sloe"), [])
+
+    def test_ocr_still_sees_the_first_two_pages_only(self):
+        self.write("field-guide.pdf", pdf_pages(12))
+        with patch.object(harvest.kb_ocr, "enrich", side_effect=lambda p, text, *a: (text, {})) as ocr:
+            self.scan(full_books=True)
+        ocr.assert_called_once()
+        self.assertNotIn("page3 ", ocr.call_args.args[1])
+
+    def test_a_secret_shaped_string_keeps_the_book_at_today_s_depth(self):
+        token = "ghp_" + "Zq7" * 12
+        book = self.write("cookbook.pdf", pdf_pages(12, {7: f"\n\nexport TOKEN={token}"}))
+        self.scan()
+        head = self.head()
+        self.scan(full_books=True)
+        self.assertEqual(self.head(), head)
+        self.assertEqual(self.extra(book), [])
+        manifest = (self.kb / "harvest/manifest.jsonl").read_text()
+        self.assertIn('"full_issue": "credential-sweep"', manifest)
+        self.assertNotIn(token, "".join(r["text"] for r in self.rows()))
+
+    def test_a_book_excluded_at_the_start_leaves_no_cached_text(self):
+        token = "ghp_" + "Zq7" * 12
+        self.write("leaky.pdf", pdf_pages(12, {1: f"\n\nexport TOKEN={token}"}))
+        self.write("note.txt", "Orchard sunrise in the northern valley.")
+        self.scan(full_books=True)
+        self.assertEqual({Path(r["path"]).name for r in self.rows()}, {"note.txt"})
+        self.assertEqual(len(self.cache_names()), 1)
+
+    def test_oversize_and_broken_files_are_skipped_with_a_reason(self):
+        heavy_epub(self.folder / "too-big.epub", prose("big", 3_000), padding=9 * 1024 * 1024)
+        heavy_epub(self.folder / "bomb.epub", prose("bomb", 3_000), padding=7 * 1024 * 1024)
+        with (self.folder / "broken.epub").open("wb") as fh:
+            fh.write(b"not a zip " * 500_000)
+        self.write("note.txt", "Orchard sunrise in the northern valley.")
+        with patch.multiple(K, MAX_FULL_EPUB_BYTES=8 * 1024 * 1024,
+                            MAX_FULL_EPUB_UNPACKED=6 * 1024 * 1024):
+            self.scan(full_books=True)
+        self.assertEqual({Path(r["path"]).name for r in self.rows()}, {"note.txt"})
+        work = self.kb / "harvest"
+        rows = [json.loads(line) for name in ("manifest.jsonl", "skipped.jsonl")
+                for line in (work / name).read_text().splitlines()]
+        reasons = {Path(r["path"]).name: r.get("skip") or r.get("reason") for r in rows}
+        self.assertEqual(reasons["too-big.epub"], "oversize")
+        self.assertEqual(reasons["bomb.epub"], "oversize")
+        self.assertEqual(reasons["broken.epub"], "unreadable")
+
+    def test_a_book_stops_at_the_chunk_limit(self):
+        self.write("long-novel.epub", prose("novel", 90_000))
+        with patch.object(K, "MAX_BOOK_CHUNKS", 40):
+            self.scan(full_books=True)
+        self.assertEqual(len(self.rows()), 40)
+
+    def test_an_interrupted_run_resumes_without_duplicates(self):
+        for name in ("first", "second", "third"):
+            self.write(f"{name}.epub", prose(name, 700_000))
+        self.scan(full_books=True)
+        whole = [(r["path"], r["chunk_idx"], r["text"]) for r in self.rows()]
+        query.open_table().delete("true")
+        real = K.Embedder()
+        calls = []
+
+        def stops(texts, kind="document"):
+            calls.append(1)
+            if len(calls) == 40:
+                raise KeyboardInterrupt
+            return real.encode(texts)
+
+        failing = SimpleNamespace(backend="test", name="test", dim=2, failed=0, encode=stops)
+        with patch.object(K, "Embedder", lambda *args: failing), self.assertRaises(KeyboardInterrupt):
+            self.scan()
+        stored = self.rows()
+        self.assertTrue(0 < len(stored) < len(whole))
+        counts = {p: sum(r["path"] == p for r in stored) for p in {r["path"] for r in stored}}
+        for path, count in counts.items():
+            self.assertEqual(count, sum(p == path for p, _, _ in whole), "a partial book")
+        self.scan()
+        self.assertEqual([(r["path"], r["chunk_idx"], r["text"]) for r in self.rows()], whole)
+
+
+class PDFReaderTests(unittest.TestCase):
+    def test_a_full_read_asks_both_readers_for_every_page(self):
+        with patch.object(K, "_use_pdfkit", return_value=False), \
+             patch.object(K, "_run", return_value=(0, "text")) as run:
+            REAL_EXTRACT_PDF(Path("book.pdf"), "full")
+            self.assertNotIn("-l", run.call_args.args[0])
+            REAL_EXTRACT_PDF(Path("book.pdf"), "library")
+            self.assertIn("-l", run.call_args.args[0])
+        with patch.object(K, "_use_pdfkit", return_value=True), \
+             patch.object(K, "_pdfkit", return_value={"text": "text"}) as kit:
+            REAL_EXTRACT_PDF(Path("book.pdf"), "full")
+            self.assertEqual(kit.call_args.args[1], "full")
+        self.assertIn('args[1] === "library" ? Math.min(2, doc.pageCount) : doc.pageCount', K._PDFKIT)
 
 
 if __name__ == "__main__":

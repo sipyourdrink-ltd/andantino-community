@@ -8,6 +8,7 @@ import json
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -213,6 +214,56 @@ def _chunks(text: str, title: str, row: dict | None):
         offset += body.count("\n") + 1
 
 
+def _extra_chunks(row: dict | None, title: str, head: str, taken: int) -> list:
+    """What the full-books option adds to a book: everything past today's reach."""
+    if not row or not row.get("full"):
+        return []
+    body = ""
+    if row.get("kind") == "pdf":
+        if row.get("extra_cache"):
+            body = Path(row["extra_cache"]).read_text(encoding="utf-8")
+    elif row.get("kind") == "epub" and row.get("cache"):
+        if _over_cap(row):
+            body = Path(row["cache"]).read_text(encoding="utf-8")
+        elif row.get("tier") == "bulk":
+            text = Path(row["cache"]).read_text(encoding="utf-8")
+            if len(text) > BULK_HEAD_CHARS:
+                body = text[BULK_HEAD_CHARS - K.OVERLAP_CHARS:]
+    if not body:
+        return []
+    chunks = K.chunk_markdown(body, title=title)[: max(0, K.MAX_BOOK_CHUNKS - taken)]
+    lines = head.count("\n")
+    for offset, chunk in enumerate(chunks):
+        chunk.idx = taken + offset
+        chunk.start_line += lines
+    return chunks
+
+def _over_cap(row: dict) -> bool:
+    """An EPUB that is read at all only because the option raises the size cap."""
+    return row.get("kind") == "epub" and row.get("size", 0) > K.MAX_TEXT_BYTES
+
+def load_extra(tbl) -> dict[str, str]:
+    """Paths holding rows the option added, with the file hash of each."""
+    if "depth" not in tbl.schema.names or not tbl.count_rows():
+        return {}
+    found: dict[str, str] = {}
+    for b in tbl.to_lance().to_batches(columns=["path", "file_sha256", "depth"]):
+        for r in b.to_pylist():
+            if r["depth"] == "extra":
+                found[r["path"]] = r["file_sha256"]
+    return found
+
+def drop_extra_caches(tbl, shas: set[str]) -> None:
+    """Remove the text cached for rows the option added and that are gone now."""
+    for sha in shas:
+        where = f"file_sha256 = {sql_str(sha)}"
+        folder = K.KB_ROOT / "harvest" / "text" / sha[:2]
+        if not tbl.count_rows(filter=f"{where} AND depth = 'extra'"):
+            (folder / f"{sha}.extra.txt").unlink(missing_ok=True)
+        # A file with no rows left was indexed only because of the option.
+        if not tbl.count_rows(filter=where):
+            (folder / f"{sha}.txt").unlink(missing_ok=True)
+
 def load_have(tbl) -> tuple[dict[str, str], dict[str, int]]:
 
     have: dict[str, str] = {}
@@ -275,7 +326,7 @@ def load_manifest(path: Path) -> list[dict]:
         r = json.loads(line)
         if r.get("skip") or r.get("dup_of"):
             continue
-        if not r.get("cache"):
+        if not r.get("cache") and not r.get("extra_cache"):
             continue
         rows.append(r)
     return rows
@@ -319,7 +370,7 @@ def _fallback_labels(path: str) -> dict:
     return row
 
 def migrate_schema(db, tbl, dim: int, meta_by_path: dict[str, dict],
-                   force: bool = False, clean=None):
+                   force: bool = False, clean=None, depth: bool = False):
 
     import pyarrow as pa
 
@@ -329,6 +380,9 @@ def migrate_schema(db, tbl, dim: int, meta_by_path: dict[str, dict],
     ocr_fields = [pa.field("ocr_page", pa.int32()), pa.field("ocr_revision", pa.string())]
     missing = [f for f in ocr_fields if f.name not in have_cols]
     missing_meta = [name for name in META_FIELDS if name not in have_cols]
+    if depth and "depth" not in have_cols:
+        # Only an index that has used the full-books option gets this column.
+        missing.append(pa.field("depth", pa.string()))
     if not missing and not missing_meta and not force:
         return tbl, 0
     tmp = f"{K.TABLE}__migrating"
@@ -442,11 +496,15 @@ def main(args: argparse.Namespace | None = None) -> int:
                 meta_by_path[r["path"]] = r
         kept, excluded, dirty = [], [], []
         for r in mrows:
-            cache = Path(r["cache"])
+            cache = Path(r.get("cache") or r["extra_cache"])
             if not cache.exists():
                 excluded.append((Path(r["path"]), "cache-missing"))
                 continue
-            text = cache.read_text(encoding="utf-8")
+            # No first pages (a blank start) or a file over today's size cap:
+            # everything such a file contributes is added by the option.
+            text = ""
+            if r.get("cache") and not (r.get("full") and _over_cap(r)):
+                text = cache.read_text(encoding="utf-8")
             if r.get("tier") in ("bulk",):
                 text = text[:BULK_HEAD_CHARS]
             kept.append((Path(r["path"]), text))
@@ -454,7 +512,8 @@ def main(args: argparse.Namespace | None = None) -> int:
             # belongs to the exact cache read above.
             src = meta_by_path.setdefault(r["path"], r)
             if src is not r:
-                for key in ("sha256", "ocr_pages", "ocr_revision"):
+                for key in ("sha256", "ocr_pages", "ocr_revision", "full",
+                            "extra_cache", "cache", "size", "kind", "tier"):
                     src[key] = r.get(key)
         t_scan = time.time() - t0
         print(f"manifest: {len(kept)} indexable files ({len(excluded)} cache-missing) "
@@ -482,7 +541,9 @@ def main(args: argparse.Namespace | None = None) -> int:
             print(f"  {p}  [{rules}]")
         nchunks = 0
         for p, text in kept:
-            nchunks += sum(1 for _ in _chunks(text, p.stem.replace("-", " "), meta_by_path.get(str(p))))
+            title, row = p.stem.replace("-", " "), meta_by_path.get(str(p))
+            head = sum(1 for _ in _chunks(text, title, row))
+            nchunks += head + len(_extra_chunks(row, title, text, head))
         print(f"would embed ~{nchunks} chunks from {len(kept)} files")
 
         have: dict[str, str] = {}
@@ -545,7 +606,8 @@ def main(args: argparse.Namespace | None = None) -> int:
         K.stamp_embedder(emb)
     if args.manifest:
         tbl, migrated = migrate_schema(db, tbl, emb.dim, meta_by_path,
-                                       force=args.relabel, clean=clean)
+                                       force=args.relabel, clean=clean,
+                                       depth=any(r.get("full") for r in mrows))
         if migrated:
             print(f"schema migration: {migrated} existing rows carried over with "
                   "metadata columns (no re-embedding)")
@@ -569,6 +631,8 @@ def main(args: argparse.Namespace | None = None) -> int:
     print(f"unchanged: {len(kept_map) - len(changed)}  changed/new: {len(changed)}  "
           f"stale rows to delete: {len(gone)}")
 
+    had_extra = load_extra(tbl)
+
     for sp in gone:
         tbl.delete(f"path = {sql_str(sp)}")
 
@@ -580,6 +644,30 @@ def main(args: argparse.Namespace | None = None) -> int:
             tbl.delete(f"path = {sql_str(sp)}")
         if linked:
             print(f"removed {len(linked)} files that link out of the folder")
+
+    # Rows the option added go once no folder that has it on holds the file.
+    off: set[str] = set()
+    if had_extra:
+        folders = K.full_book_folders()
+        off = {sp for sp in had_extra if not K.under_full_books(sp, folders)}
+        for sp in sorted(off):
+            tbl.delete(f"path = {sql_str(sp)} AND depth = 'extra'")
+        if off:
+            print(f"full books off: removed the added rows of {len(off)} files")
+        if args.skipped:
+            off |= outside_links(Path(args.skipped).expanduser()) & had_extra.keys()
+    has_depth = "depth" in tbl.schema.names
+
+    # Unchanged books that still lack their rest: only the rest is embedded.
+    extend: set[str] = set()
+    if has_depth:
+        changing = {str(p) for p, _, _ in changed}
+        for sp, (p, text) in kept_map.items():
+            row = meta_by_path.get(sp)
+            if (sp not in changing and only is None and row and row.get("full")
+                    and (sp not in had_extra or sp in off)):
+                extend.add(sp)
+                changed.append((p, text, row["sha256"]))
 
     t_embed = 0.0
     rows_added = 0
@@ -634,7 +722,7 @@ def main(args: argparse.Namespace | None = None) -> int:
 
     has_ocr_fields = "ocr_revision" in tbl.schema.names and "ocr_page" in tbl.schema.names
     for n, (p, text, sha) in enumerate(changed, 1):
-        if str(p) in have:
+        if str(p) in have and str(p) not in extend:
             tbl.delete(f"path = {sql_str(str(p))}")
         title = p.stem.replace("-", " ").replace("_", " ")
         mrow = meta_by_path.get(str(p))
@@ -647,7 +735,12 @@ def main(args: argparse.Namespace | None = None) -> int:
         if not meta["lang"]:
             meta["lang"] = K.detect_lang(text)
         n_file = 0
-        for c in _chunks(text, title, mrow):
+        head = list(_chunks(text, title, mrow))
+        chunks = [] if str(p) in extend else [(c, None) for c in head]
+        chunks += [(c, "extra") for c in _extra_chunks(mrow, title, text, len(head))]
+        for c, depth in chunks:
+            if has_depth:
+                meta["depth"] = depth
             if has_ocr_fields:
                 meta["ocr_page"] = c.meta.get("ocr_page")
                 meta["ocr_revision"] = (mrow or {}).get("ocr_revision")
@@ -695,6 +788,11 @@ def main(args: argparse.Namespace | None = None) -> int:
         "text", replace=True, with_position=True, **K.fts_index_kwargs(),
     )
 
+    if off:
+        drop_extra_caches(tbl, {had_extra[sp] for sp in off})
+        # Deleted text stays readable in old table versions until they are pruned.
+        tbl.optimize(cleanup_older_than=timedelta(0), delete_unverified=True)
+
     ANN_MIN_ROWS = 500_000
     if total >= ANN_MIN_ROWS:
         try:
@@ -714,7 +812,8 @@ def main(args: argparse.Namespace | None = None) -> int:
             {
                 "source": "manifest" if args.manifest else "walk",
                 "files_indexed": len(kept_map),
-                "files_reembedded": len(changed),
+                "files_reembedded": len(changed) - sum(
+                    not expected_per_file.get(sp) for sp in extend),
                 "chunks_total": total,
                 "chunks_added": rows_added,
                 "chunks_dropped_dirty": chunks_dropped,

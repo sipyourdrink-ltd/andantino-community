@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -29,6 +30,9 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--root", action="append", help="override harvest roots")
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--kb-root", help="absolute index directory (overrides KB_ROOT)")
+    ap.add_argument("--full-books", choices=["on", "off"],
+                    help="walk: index long EPUBs and PDFs under --root in full; "
+                         "stored for the folder, omitted keeps the stored choice")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--apply", action="store_true",
                     help="resensitize: rewrite the manifest (default reports only)")
@@ -207,6 +211,7 @@ def phase_walk(roots: list[Path], out_dir: Path,
     skips: list[dict] = []
     noext_pending: list[Path] = []
     t0 = time.time()
+    full_folders = K.full_book_folders()
 
     def unreadable(exc: OSError) -> None:
         skips.append({"path": str(exc.filename),
@@ -255,6 +260,9 @@ def phase_walk(roots: list[Path], out_dir: Path,
                     skips.append({"path": str(p), "reason": f"stat:{exc.__class__.__name__}"})
                     continue
                 cap = K.MAX_PDF_BYTES if kind == "pdf" else K.MAX_TEXT_BYTES
+                full = kind in ("epub", "pdf") and K.under_full_books(p, full_folders)
+                if full and kind == "epub":
+                    cap = K.MAX_FULL_EPUB_BYTES
                 if st.st_size > cap:
                     skips.append({"path": str(p), "reason": "oversize", "size": st.st_size,
                                   "kind": kind})
@@ -271,6 +279,8 @@ def phase_walk(roots: list[Path], out_dir: Path,
                     "detected_by": "suffix",
                     "git": git.probe(p),
                 }
+                if full:
+                    row["full"] = True
                 if kind == "noext":
                     noext_pending.append(p)
                 cands.append(row)
@@ -368,6 +378,29 @@ def _sensitivity(path: str, text: str) -> str:
         return "public"
     return "internal"
 
+def _unpacked_issue(path: Path) -> str | None:
+    """A large EPUB is admitted only if it opens and unpacks to a bounded size."""
+    try:
+        with zipfile.ZipFile(path) as book:
+            size = sum(item.file_size for item in book.infolist())
+    except (OSError, zipfile.BadZipFile):
+        return "unreadable"
+    return "oversize" if size > K.MAX_FULL_EPUB_UNPACKED else None
+
+def _rest_of_pdf(path: Path, out: dict) -> str:
+    """Pages 3 onward of a long PDF, or nothing if they may not be indexed."""
+    text, note = K.extract_pdf(path, "full")
+    if not text:
+        out["full_issue"] = note
+        return ""
+    rest = "\f".join(text.split("\f")[2:])[: 8 * 1024 * 1024]
+    if not rest.strip():
+        return ""
+    if K.file_verdict(rest)[0] == "exclude":
+        out["full_issue"] = "credential-sweep"
+        return ""
+    return rest
+
 def _one(row: dict) -> dict:
     p = Path(row["path"])
     kind = row["kind"]
@@ -393,6 +426,11 @@ def _one(row: dict) -> dict:
         out["pdf_title"] = (meta.get("title") or "")[:120]
     out["tier"] = tier
 
+    if row.get("full") and kind == "epub" and row["size"] > K.MAX_TEXT_BYTES:
+        if issue := _unpacked_issue(p):
+            out["skip"] = issue
+            return out
+
     text, note = K.extract_any(p, kind, tier)
     ocr = {}
     if kind == "pdf":
@@ -402,7 +440,10 @@ def _one(row: dict) -> dict:
         if ocr.get("ocr_pages"):
             note = "ocr" if note == "no-text-layer" else f"{note}+ocr"
     out["detected_by"] = f"{out['detected_by']}|{note}"
-    if not text.strip():
+    rest = ""
+    if row.get("full") and kind == "pdf" and tier == "library":
+        rest = _rest_of_pdf(p, out)
+    if not text.strip() and not rest:
         out["skip"] = ocr.get("ocr_issue") or (note if note != "read" else "empty-after-extract")
         return out
     if kind in ("noext", "html"):
@@ -421,9 +462,11 @@ def _one(row: dict) -> dict:
             sorted({f.rule for f in findings if f.kind == "high"}))
         return out
 
-    out["lang"] = K.detect_lang(text)
+    out["lang"] = K.detect_lang(text if text.strip() else rest)
     out["chars"] = len(text)
     out["sensitivity"] = _sensitivity(row["path"], text)
+    if rest and _sensitivity(row["path"], rest) == "sensitive":
+        out["sensitivity"] = "sensitive"
     if EXPORT_PATH_RE.search(row["path"]):
         out["origin"] = "export"
     if ocr.get("ocr_pages"):
@@ -433,11 +476,20 @@ def _one(row: dict) -> dict:
     else:
         if ocr.get("ocr_unread"):
             out["ocr_unread"] = ocr["ocr_unread"]
-        dest = CACHE / sha[:2] / f"{sha}.txt"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        if not dest.exists():
-            dest.write_text(text, encoding="utf-8")
-    out["cache"] = str(dest)
+        dest = None
+        if text.strip():
+            dest = CACHE / sha[:2] / f"{sha}.txt"
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if not dest.exists():
+                dest.write_text(text, encoding="utf-8")
+    if dest:
+        out["cache"] = str(dest)
+    # Written only now: a document the sweep excluded above leaves no text behind.
+    if rest:
+        extra = CACHE / sha[:2] / f"{sha}.extra.txt"
+        extra.parent.mkdir(parents=True, exist_ok=True)
+        extra.write_text(rest, encoding="utf-8")
+        out["extra_cache"] = str(extra)
 
     if out["sensitivity"] != "sensitive":
         out["title"] = _first_title(text)
@@ -714,6 +766,9 @@ def main(args: argparse.Namespace | None = None) -> int:
         if not args.root:
             raise ValueError("Select a library folder first")
         roots = [Path(r).expanduser().resolve() for r in args.root]
+        if args.full_books:
+            for root in roots:
+                K.set_full_books(root, args.full_books == "on")
         print(json.dumps(
             phase_walk(roots, args.out or HARVEST, dst,
                        Path(args.skip_out).expanduser() if args.skip_out else None),

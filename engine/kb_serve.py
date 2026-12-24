@@ -151,7 +151,8 @@ def document_readiness(kb_root: Path, candidates: dict[str, kb_readiness.Candida
     return len(paths), approved
 
 
-def index_commands(folder: Path, kb_root: Path) -> list[list[str]]:
+def index_commands(folder: Path, kb_root: Path,
+                   full_books: bool | None = None) -> list[list[str]]:
     """The README's full build scoped to one folder: harvest `folder` into
     kb_root's manifest, then ingest that manifest into kb_root's index. The
     manifest ingest prunes nothing, so folders indexed earlier stay."""
@@ -162,8 +163,9 @@ def index_commands(folder: Path, kb_root: Path) -> list[list[str]]:
     # must not change the vector space chosen by the app on the next launch.
     frozen = (HERE.parent / "runtime/python-bin").is_file() and (HERE.parent / "models").is_dir()
     backend = ["--backend", "st"] if frozen else []
+    choice = [] if full_books is None else ["--full-books", "on" if full_books else "off"]
     return [
-        [*harvest, "walk", "--root", str(folder)],
+        [*harvest, "walk", "--root", str(folder), *choice],
         *([*harvest, phase] for phase in ("extract", "dedup", "classify", "order")),
         [sys.executable, str(HERE / "kb_index.py"), *root, *backend,
          "--manifest", str(manifests / "manifest.ordered.jsonl"),
