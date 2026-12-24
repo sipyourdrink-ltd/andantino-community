@@ -21,6 +21,8 @@ If you use an [AI client](mcp.md#configure-a-stdio-client), **disconnect it befo
 
 If nothing is ready, check **Skip reasons** when available and the [tested formats](install.md#what-can-i-search). If the folder is too large, try a smaller subfolder.
 
+A file is stored only when every passage in it has an embedding. If one fails, the file counts as not indexed and the next rescan tries it again. The command-line run prints how many failed.
+
 For [scanned PDFs](ocr-build.md#how-this-preview-handles-scans), use **Preview Source** to check the original page. Recognition of printed English, Russian and Hebrew can miss words.
 
 ## Long books

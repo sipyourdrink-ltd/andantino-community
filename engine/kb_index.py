@@ -678,6 +678,9 @@ def main(args: argparse.Namespace | None = None) -> int:
     buffer: list[dict] = []
     embedded_per_file: dict[str, int] = {}
     expected_per_file: dict[str, int] = {}
+    # Passages without an embedding, per file. None of such a file is stored, so
+    # its hash stays unknown to the index and the next run reads it again.
+    failed_per_file: dict[str, int] = {}
 
     FLUSH_ROWS = 750
 
@@ -685,7 +688,7 @@ def main(args: argparse.Namespace | None = None) -> int:
 
     def flush_embed(force: bool = False) -> None:
 
-        nonlocal t_embed, pending
+        nonlocal t_embed, pending, buffer
         need = args.batch * max(1, args.workers)
         while len(pending) >= need or (force and pending):
             group = pending[:need]
@@ -698,10 +701,15 @@ def main(args: argparse.Namespace | None = None) -> int:
                 results = list(pool.map(lambda b: emb.encode([t for _, t in b]), batches))
             t_embed += time.time() - te
             for b, vecs in zip(batches, results):
-                for (row, _), v in zip(b, vecs):
+                for (row, _), v in zip(b, vecs, strict=True):
+                    if v is None:
+                        failed_per_file[row["path"]] = failed_per_file.get(row["path"], 0) + 1
+                        continue
                     row["vector"] = v
                     buffer.append(row)
                     embedded_per_file[row["path"]] = embedded_per_file.get(row["path"], 0) + 1
+            if failed_per_file:
+                buffer = [r for r in buffer if r["path"] not in failed_per_file]
 
     def flush_rows(force: bool = False) -> None:
 
@@ -781,6 +789,17 @@ def main(args: argparse.Namespace | None = None) -> int:
     flush_rows(force=True)
     pool.shutdown(wait=True)
 
+    failures = sum(failed_per_file.values())
+    if failures:
+        print(f"{failures} passage{'s' * (failures != 1)} in {len(failed_per_file)} "
+              f"file{'s' * (len(failed_per_file) != 1)} {'has' if failures == 1 else 'have'} "
+              "no embedding. Nothing new was stored for:", file=sys.stderr)
+        for sp in sorted(failed_per_file)[:20]:
+            print(f"  {sp}", file=sys.stderr)
+        if len(failed_per_file) > 20:
+            print(f"  (+{len(failed_per_file) - 20} more)", file=sys.stderr)
+        print("The next run tries these files again.", file=sys.stderr, flush=True)
+
     total = tbl.count_rows()
 
     print("building FTS index on text ...")
@@ -812,7 +831,7 @@ def main(args: argparse.Namespace | None = None) -> int:
             {
                 "source": "manifest" if args.manifest else "walk",
                 "files_indexed": len(kept_map),
-                "files_reembedded": len(changed) - sum(
+                "files_reembedded": len(changed) - len(failed_per_file) - sum(
                     not expected_per_file.get(sp) for sp in extend),
                 "chunks_total": total,
                 "chunks_added": rows_added,
@@ -821,7 +840,8 @@ def main(args: argparse.Namespace | None = None) -> int:
                 "files_excluded_content": len(dirty),
                 "files_skipped_path": len(excluded),
                 "embed_seconds": round(t_embed, 1),
-                "embed_failures": emb.failed,
+                "embed_failures": failures,
+                "files_not_embedded": len(failed_per_file),
                 "wall_seconds": round(time.time() - t0, 1),
                 "index_mb": round(size_mb, 1),
                 "embedder": f"{emb.backend}:{emb.name}",

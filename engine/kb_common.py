@@ -560,6 +560,10 @@ def hf_offline() -> bool:
                for key in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"))
 
 
+class EmbeddingError(RuntimeError):
+    """A question that has no embedding, so nothing can be ranked against it."""
+
+
 class Embedder:
 
     def __init__(self, backend: str = "auto"):
@@ -600,6 +604,12 @@ class Embedder:
         with urllib.request.urlopen(req, timeout=600) as r:
             return json.loads(r.read())["embeddings"]
 
+    def _runner_vectors(self, texts: list[str]) -> list[list[float]]:
+        vecs = self._ollama_batch(texts)
+        if len(vecs) != len(texts):
+            raise ValueError(f"{len(vecs)} embeddings for {len(texts)} texts")
+        return vecs
+
     QUERY_TASK = "Given a search query, retrieve relevant passages that answer the query"
 
     def _as_query(self, text: str) -> str:
@@ -608,15 +618,23 @@ class Embedder:
             return text
         return f"Instruct: {self.QUERY_TASK}\nQuery: {text}"
 
-    def encode(self, texts: list[str], kind: str = "document") -> list[list[float]]:
-
+    def encode(self, texts: list[str], kind: str = "document") -> list[list[float] | None]:
+        """One vector per text. A passage that cannot be embedded gets None, so the
+        caller can leave its file out; a question raises EmbeddingError. A vector of
+        zeros would be stored, or searched with, as if it meant something."""
         if kind == "query":
             texts = [self._as_query(t) for t in texts]
         if self.backend != "ollama":
             vecs = self._st.encode(texts, normalize_embeddings=True, batch_size=8)
             return [list(map(float, v)) for v in vecs]
+        if kind == "query":
+            try:
+                return self._runner_vectors(texts)
+            except Exception as exc:
+                raise EmbeddingError(
+                    f"the question could not be embedded by {self.name}: {exc}") from exc
         try:
-            out = self._ollama_batch(texts)
+            out = self._runner_vectors(texts)
             self.ok += len(out)
             return out
         except Exception as exc:
@@ -630,7 +648,7 @@ class Embedder:
                         "(`pkill -f 'ollama serve'; ollama serve &`) and re-run — "
                         "the index build is idempotent by file hash."
                     ) from exc
-                return [[0.0] * self.dim]
+                return [None]
             mid = len(texts) // 2
 
             return self.encode(texts[:mid]) + self.encode(texts[mid:])

@@ -307,6 +307,25 @@ class FullBookTests(BookFixture):
             self.scan(full_books=True)
         self.assertEqual(len(self.rows()), 40)
 
+    def test_added_text_that_cannot_be_embedded_leaves_the_first_part(self):
+        self.write("long-novel.epub", prose("novel", 90_000) + "\n\nThe quincewood lantern stayed lit.")
+        self.scan()
+        head = self.head()
+        real = K.Embedder()
+
+        def misses(texts, kind="document"):
+            return [None if "quincewood" in t else v for t, v in zip(texts, real.encode(texts))]
+
+        failing = SimpleNamespace(backend="test", name="test", dim=2, failed=0, encode=misses)
+        with patch.object(K, "Embedder", lambda *args: failing):
+            self.scan(full_books=True)
+        self.assertEqual(self.head(), head)
+        self.assertEqual(self.extra(), [])
+        self.scan()
+        self.assertEqual(self.head(), head)
+        self.assertEqual(self.found("quincewood"), ["long-novel.epub"])
+        self.assert_no_duplicates()
+
     def test_an_interrupted_run_resumes_without_duplicates(self):
         for name in ("first", "second", "third"):
             self.write(f"{name}.epub", prose(name, 700_000))
