@@ -397,8 +397,10 @@ def _scripts(word: str) -> set[str]:
 def _widest(word: str) -> str:
     """`word` with each letter as the capital or the small one, whichever takes
     more bytes. The longer capitals of `ß`, `k` and `å` are signs of their own,
-    which `upper` does not give. A capital of two characters is not used."""
-    signs = {"ß": "\u1e9e", "k": "\u212a", "å": "\u212b"}
+    which `upper` does not give, and those of `ɤ` and `ƛ` came with Unicode 16:
+    the index knows them, Python 3.11 does not. A capital of two characters is
+    not used."""
+    signs = {"ß": "\u1e9e", "k": "\u212a", "å": "\u212b", "ɤ": "\ua7cb", "ƛ": "\ua7dc"}
     pairs = ((char, signs.get(char) or char.upper()) for char in word)
     return "".join(big if len(big) == 1 and len(big.encode()) > len(char.encode()) else char for char, big in pairs)
 

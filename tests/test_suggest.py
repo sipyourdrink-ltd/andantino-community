@@ -413,6 +413,21 @@ class SuggestionTests(unittest.TestCase):
         self.index("keskuskirkkokokouksissakin")
         self.assertEqual(self.suggest("keskuskirkkokokouksisakin"), {})
 
+    def test_a_word_too_long_only_with_a_capital_that_python_may_not_know_gets_no_suggestion(self):
+        # Unicode 16 added both capitals. The index puts them in small letters, Python 3.11 does not.
+        for small, capital in (("\u0264", "\ua7cb"), ("\u019b", "\ua7dc")):
+            typed = small + "\u00e0" * 17 + "abc"
+            held = capital + "\u00c0" * 17 + "ABC"
+            with self.subTest(small=ascii(small)):
+                self.assertEqual([len(typed.encode()), len(held.encode())], [39, 40])
+                self.index(held, "a" + typed[1:])
+                self.assertEqual(self.suggest(typed), {})
+                # One letter less, and the index has the word in capitals too.
+                self.index(held[:-1])
+                self.assertEqual(query.grounding(self.table, typed[:-1]), [(typed[:-1], 1)])
+                self.index("a" + typed[1:-1])
+                self.assertEqual(self.suggest(typed[:-1]), {typed[:-1]: "a" + typed[1:-1]})
+
     def test_a_near_word_too_long_in_small_letters_is_not_offered(self):
         # The passage writes it with 28 bytes, but in small letters it takes 40.
         self.index("\u023a" * 12 + "ABCD")
