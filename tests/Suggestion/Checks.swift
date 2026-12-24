@@ -259,14 +259,20 @@ private struct SuggestionChecks {
         await search(wide.typed, grounding: "{\"\(wide.typed)\":0}",
                      suggestions: "[\(offer(wide.typed, wide.held, 0))]", text: wide.held)
         try check(offers(wide.held), "the near word in wide Hebrew letters was not offered")
-        // The ending decides how much of a word is compared, whatever letters come before it.
+        // One wide letter does not make an English word a Hebrew one, a usual letter does.
         for (term, text, shown) in [("\u{FB22}category", "Entries: \u{FB22}categories.", "\u{FB22}categories"),
+                                    ("category\u{FB22}", "Entries: categories.", "categories"),
                                     ("הmeeting", "two הmeetings", "הmeetings"),
+                                    ("הcontract", "Notes on הcontraption. Signed הcontract.", "הcontract"),
+                                    ("\u{FB24}\u{FB25}2025", "see \u{FB24}\u{FB25}2026, \u{FB24}\u{FB25}2025", "\u{FB24}\u{FB25}2025"),
                                     ("דוח2025", "see דוח2025", "דוח2025")] {
             try check(SearchHit.wordRanges(of: term, in: text).map { String(text[$0]) } == [shown],
                       "\(term) was not found in \(text)")
         }
         try check(SearchHit.stem("categoryד") == "categoryד", "a word with a Hebrew ending was cut")
+        await search("הcontrat", grounding: #"{"הcontrat":0}"#,
+                     suggestions: "[\(offer("הcontrat", "הcontract", 0))]", text: "Signed הcontract.")
+        try check(offers("הcontract"), "the near word of a word that begins with a Hebrew letter was not offered")
         model.query = "שכ"
         try check(model.suggestedQuery == nil && model.suggestions.isEmpty,
                   "editing the query must withdraw the suggestion")

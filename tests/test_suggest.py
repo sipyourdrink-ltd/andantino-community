@@ -218,6 +218,25 @@ class SuggestionTests(unittest.TestCase):
                                      {} if document is part else {"xarcel": "parcel"})
             self.assertEqual(self.suggest("xarcel"), {"xarcel": "parcel"})
 
+    def test_only_the_chunks_at_the_places_and_next_to_them_are_read(self):
+        from lancedb.query import LanceEmptyQueryBuilder
+
+        # "parcel" ends the first chunk of one file and the last chunk of two others.
+        start = K.TARGET_CHARS - K.OVERLAP_CHARS
+        filler = "lorem " * 2000
+        documents = (filler[:K.TARGET_CHARS - 7] + " parceling " + filler, filler[:3 * start + 900] + " parcel", "A parcel")
+        self.index_documents(*documents)
+        read, to_list = [], LanceEmptyQueryBuilder.to_list
+
+        def reading(builder, *args, **options):
+            rows = to_list(builder, *args, **options)
+            read.extend((row["path"], row["chunk_idx"]) for row in rows)
+            return rows
+
+        with patch.object(LanceEmptyQueryBuilder, "to_list", reading):
+            self.assertEqual(self.suggest("parcet"), {"parcet": "parcel"})
+        self.assertEqual(sorted(read), [("it's 0.txt", 0), ("it's 0.txt", 1), ("it's 1.txt", 3), ("it's 2.txt", 0)])
+
     def test_of_two_words_in_as_many_documents_the_first_by_code_points_wins(self):
         self.index("parcet", "parcel")
         self.assertEqual(self.suggest("parcex"), {"parcex": "parcel"})

@@ -443,23 +443,32 @@ def _uncut(tbl, places: list[tuple[str, tuple[str, str], int, list[int]]]):
     The indexer cuts a long paragraph also inside a word, and only its chunks have
     the same start line. They overlap, so a whole word at a cut is inside the next
     chunk as well, and is read there if that one matches well enough."""
-    def lines(files: set[tuple[str, str]], numbers: str) -> dict[tuple[tuple[str, str], int], int]:
-        """The start lines of those chunks of `files` whose number is as `numbers` says in SQL."""
-        if not files:
+    names = ", ".join(_held(tbl, "path", "file_sha256"))
+
+    def among(texts: set[str]) -> str:
+        return "IN (" + ", ".join(sorted("'" + text.replace("'", "''") + "'" for text in texts)) + ")"
+
+    def lines(where: str) -> dict[tuple[tuple[str, str], int], int]:
+        """The start lines of the chunks for which `where` holds, if it asks for any."""
+        if not where:
             return {}
-        paths = ", ".join(sorted({"'" + path.replace("'", "''") + "'" for path, _ in files}))
-        rows = (tbl.search().where(f"path IN ({paths}) AND chunk_idx {numbers}")
-                .select(_held(tbl, "path", "file_sha256", "chunk_idx", "start_line")).limit(tbl.count_rows()).to_list())
+        rows = (tbl.search().where(where).select(_held(tbl, "path", "file_sha256", "chunk_idx", "start_line"))
+                .limit(tbl.count_rows()).to_list())
         return {((row["path"], row.get("file_sha256", "")), row["chunk_idx"]): row["start_line"] for row in rows}
 
-    # Only the chunks at the places and next to them: a file can have thousands.
-    near = sorted({chunk + step for _, _, chunk, sides in places for step in (0, *sides)})
-    held = lines({file for _, file, _, _ in places}, f"IN ({', '.join(map(str, near))})")
+    # Only the chunks at the places and next to them, each with its file: a file can
+    # have thousands, and what is a place in one file is none in another.
+    near = {f"{path}{sha}:{chunk + step}" for _, (path, sha), chunk, sides in places for step in (0, *sides)}
+    held = lines(f"concat({names}, ':', CAST(chunk_idx AS STRING)) {among(near)}" if near else "")
     # A chunk that the index leaves out can have been cut from the one at the place.
     # Behind that one there was such a chunk if the file has a later one.
-    gaps = {(file, chunk) for _, file, chunk, sides in places if 1 in sides and (file, chunk + 1) not in held}
+    gaps: dict[int, set[str]] = {}
+    for _, file, chunk, sides in places:
+        if 1 in sides and (file, chunk + 1) not in held:
+            gaps.setdefault(chunk, set()).add("".join(file))
     last: dict[tuple[str, str], int] = {}
-    for file, number in lines({file for file, _ in gaps}, f"> {min((chunk for _, chunk in gaps), default=0)}"):
+    for file, number in lines(" OR ".join(f"(chunk_idx > {chunk} AND concat({names}) {among(files)})"
+                                          for chunk, files in sorted(gaps.items()))):
         last[file] = max(number, last.get(file, 0))
     for word, file, chunk, sides in places:
         if not any(held[file, chunk + side] == held[file, chunk] if (file, chunk + side) in held

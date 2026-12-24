@@ -154,10 +154,9 @@ struct SearchHit: Codable, Identifiable, Sendable {
     /// A query word reduced to the part its inflections share: Russian and
     /// English endings change ("договор", "договора", "договоре"), so long words
     /// lose their last two letters and five-letter words their last one. Hebrew
-    /// inflects with prefixes, so a word that ends in it is left whole; "הmeeting"
-    /// has an English ending.
+    /// inflects with prefixes, so it is left whole.
     static func stem(_ term: String) -> String {
-        if let last = term.last(where: \.isLetter), isHebrew(String(last)) { return term }
+        guard !isHebrew(term) else { return term }
         switch term.count {
         case 6...: return String(term.dropLast(2))
         case 5: return String(term.dropLast())
@@ -165,9 +164,12 @@ struct SearchHit: Codable, Identifiable, Sendable {
         }
     }
 
-    /// Whether the word has a Hebrew letter or mark, the presentation forms included.
+    /// Whether the word has a Hebrew letter or mark, or only letters in the Hebrew
+    /// presentation forms. One such form in a word of other letters does not count.
     private static func isHebrew(_ word: String) -> Bool {
-        word.unicodeScalars.contains { (0x0590...0x05FF).contains($0.value) || (0xFB1D...0xFB4F).contains($0.value) }
+        if word.unicodeScalars.contains(where: { (0x0590...0x05FF).contains($0.value) }) { return true }
+        let letters = word.filter(\.isLetter)
+        return !letters.isEmpty && letters.unicodeScalars.allSatisfy { (0xFB1D...0xFB4F).contains($0.value) }
     }
 
     /// The line as a reader sees it: markdown emphasis, list bullets and heading
