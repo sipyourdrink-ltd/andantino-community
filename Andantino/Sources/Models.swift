@@ -110,7 +110,7 @@ struct SearchHit: Codable, Identifiable, Sendable {
     static func wordRanges(of term: String, in text: String) -> [Range<String.Index>] {
         let stem = Self.stem(term)
         guard !stem.isEmpty else { return [] }
-        let hebrew = isHebrew(stem)
+        let hebrew = stem.unicodeScalars.contains { (0x0590...0x05FF).contains($0.value) }
         var out: [Range<String.Index>] = []
         var from = text.startIndex
         while let found = text.range(of: stem, options: .caseInsensitive, range: from..<text.endIndex) {

@@ -260,7 +260,10 @@ private struct SuggestionChecks {
                      suggestions: "[\(offer(wide.typed, wide.held, 0))]", text: wide.held)
         try check(offers(wide.held), "the near word in wide Hebrew letters was not offered")
         // One wide letter does not make an English word a Hebrew one, a usual letter does.
-        for (term, text, shown) in [("\u{FB22}category", "Entries: \u{FB22}categories.", "\u{FB22}categories"),
+        let letters = "\u{FB24}\u{FB25}\u{FB24}\u{FB25}"
+        for (term, text, shown) in [("\(letters)ai", "Draft: ה\(letters)zz. Signed: \(letters)ai.", "\(letters)ai"),
+                                    (letters, "Draft: ה\(letters). Signed: \(letters).", letters),
+                                    ("\u{FB22}category", "Entries: \u{FB22}categories.", "\u{FB22}categories"),
                                     ("category\u{FB22}", "Entries: categories.", "categories"),
                                     ("הmeeting", "two הmeetings", "הmeetings"),
                                     ("הcontract", "Notes on הcontraption. Signed הcontract.", "הcontract"),
