@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -20,6 +21,7 @@ with patch.dict(os.environ, {"KB_ROOT": tempfile.gettempdir()}):
     import kb_query as query
     import kb_readiness as readiness
     import kb_serve as serve
+    import kb_translate
 
 
 class FakeRunner(K.Embedder):
@@ -27,13 +29,13 @@ class FakeRunner(K.Embedder):
 
     def __init__(self, *_args):
         self.backend, self.name, self.dim = "ollama", "test", 2
-        self.ok = self.failed = 0
-        self.bad = ()
+        self.ok = self.failed = self.down = 0
+        self.bad, self.stopped = (), False
         self.asked = []
 
-    def _ollama_batch(self, texts):
+    def _ollama_batch(self, texts, timeout=600):
         self.asked.extend(texts)
-        if any(word in text for text in texts for word in self.bad):
+        if self.stopped or any(word in text for text in texts for word in self.bad):
             raise OSError("runner stopped")
         return [[1.0, float(len(text))] for text in texts]
 
@@ -60,10 +62,30 @@ class EncodeTests(unittest.TestCase):
             with self.assertRaises(K.EmbeddingError):
                 self.emb.encode(["fig"], kind="query")
 
-    def test_a_runner_that_keeps_failing_stops_the_build(self):
+    def test_an_unusable_vector_is_a_failure(self):
+        for vector in ([0.0, 0.0], [1.0], [1.0, float("nan")], [1.0, float("inf")]):
+            with self.subTest(vector), patch.object(self.emb, "_ollama_batch", return_value=[vector]):
+                self.assertEqual(self.emb.encode(["fig"]), [None])
+                with self.assertRaises(K.EmbeddingError):
+                    self.emb.encode(["fig"], kind="query")
+
+    def test_rejected_passages_do_not_stop_the_build(self):
         self.emb.bad = ("plum",)
+        self.assertEqual(self.emb.encode(["plum"] * 20 + ["fig"]), [None] * 20 + [[1.0, 3.0]])
+
+    def test_a_runner_that_is_down_stops_the_build(self):
+        self.emb.stopped = True
+        self.assertEqual(self.emb.encode(["fig"] * 7), [None] * 7)
         with self.assertRaisesRegex(RuntimeError, "failing persistently"):
-            self.emb.encode(["plum"] * 8)
+            self.emb.encode(["fig"])
+
+    def test_a_short_outage_does_not_stop_the_build(self):
+        self.emb.stopped = True
+        self.emb.encode(["fig"] * 7)
+        self.emb.stopped = False
+        self.emb.encode(["fig"])
+        self.emb.stopped = True
+        self.assertEqual(self.emb.encode(["fig"] * 7), [None] * 7)
 
 
 @unittest.skipUnless(importlib.util.find_spec("lancedb"), "requires the app's LanceDB")
@@ -141,6 +163,19 @@ class IndexTests(unittest.TestCase):
         self.scan()
         self.assertEqual(self.report.payload["ready"], 2)
 
+    def test_many_rejected_passages_do_not_block_later_runs(self):
+        for n in range(10):
+            (self.folder / f"bad{n}.txt").write_text(f"Note {n}: the medlar ledger.")
+        self.emb.bad = ("medlar",)
+        self.assertEqual(self.scan()["files_not_embedded"], 10)
+        # Read after the ten files that fail again.
+        late = self.folder / "zinnia.txt"
+        late.write_text("The zinnia bed is by the south wall.")
+        summary = self.scan()
+        self.assertEqual((summary["files_not_embedded"], summary["chunks_added"]), (10, 1))
+        self.assertEqual(len(self.rows(late)), 1)
+        self.assertEqual((self.report.payload["ready"], self.report.payload["total"]), (3, 13))
+
     def test_parallel_batches_keep_the_same_rule(self):
         self.emb.bad = ("quincewood",)
         summary = self.scan("--batch", "2", "--workers", "3")
@@ -168,6 +203,35 @@ class IndexTests(unittest.TestCase):
                 query.search(table, "lantern", mode=mode, emb=self.emb, rerank=False, xlang=False)
         hits = query.search(table, "lantern", mode="fts", rerank=False, xlang=False)
         self.assertEqual([h["path"] for h in hits], [str(self.plum)])
+
+    def test_a_failed_translation_keeps_the_answers_and_searches_its_words(self):
+        self.scan()
+
+        def score(_query, ranked):
+            for row, _ in ranked:
+                row["rerank"] = 0.9
+
+        pending = SimpleNamespace(result=lambda: "quincewood")
+        with patch.object(query, "score_rerank", score), \
+                patch.object(query, "translation_target", return_value=("ru", "en")), \
+                patch.object(kb_translate, "start", return_value=pending), \
+                patch.object(query, "XLANG_EXTRA", 5), \
+                patch.object(query, "_dense_leg", wraps=query._dense_leg) as dense, \
+                redirect_stderr(StringIO()) as err:
+            for bad, legs in (((), 2), (("quincewood",), 1)):
+                with self.subTest(bad):
+                    self.emb.bad = bad
+                    dense.reset_mock()
+                    hits, translation = query.search_with_translation(
+                        query.open_table(), "apple", emb=self.emb, xlang=True)
+                    self.assertEqual({h["path"] for h in hits}, {str(self.apple), str(self.plum)})
+                    self.assertEqual(translation, {"lang": "en", "text": "quincewood"})
+                    self.assertEqual(dense.call_count, legs)
+        self.assertIn("translation searched by words only", err.getvalue())
+        self.emb.bad = ("apple",)
+        with patch.object(query, "translation_target", return_value=None), \
+                self.assertRaises(K.EmbeddingError):
+            query.search(query.open_table(), "apple", emb=self.emb, rerank=False)
 
 
 if __name__ == "__main__":

@@ -21,7 +21,11 @@ If you use an [AI client](mcp.md#configure-a-stdio-client), **disconnect it befo
 
 If nothing is ready, check **Skip reasons** when available and the [tested formats](install.md#what-can-i-search). If the folder is too large, try a smaller subfolder.
 
-A file is stored only when every passage in it has an embedding. If one fails, the file counts as not indexed and the next rescan tries it again. The command-line run prints how many failed.
+If you run the engine from source with Ollama, a passage can fail to get an embedding. Then:
+
+- A new or changed file is left out whole, also from word search, until a rescan succeeds. A changed file's old text is already gone by then. The app counts it under **Other extraction or indexing issue**; the command-line run prints how many passages failed and in which files.
+- A book that was already indexed and is now read [in full](#long-books) keeps its first part and still counts as ready. The rest is tried again on the next rescan.
+- An index built by an earlier version can hold such passages with a vector of zeros. They stay until the file changes. To repair known files, pass their list to `kb_index.py --only-paths`. `--rebuild` starts an empty index, so every other folder must be scanned again.
 
 For [scanned PDFs](ocr-build.md#how-this-preview-handles-scans), use **Preview Source** to check the original page. Recognition of printed English, Russian and Hebrew can miss words.
 

@@ -808,10 +808,18 @@ def _with_translation(tbl, ranked, window, translated, emb, qv, cols, pool,
     stays, and the best translated hits it did not already put in the window
     are appended to it: only the cross-encoder can lift them above it.
 
+    Without an embedding of the translation only its words are searched: what
+    the question already found must not be lost to an addition that failed.
+
     Returns the new ranking and the appended hits (still to be scored).
     """
-    tv = emb.encode([translated], kind="query")[0]
-    t_dense = _dense_leg(tbl, tv, cols, pool, where, with_vector=want_vec)
+    try:
+        tv = emb.encode([translated], kind="query")[0]
+    except K.EmbeddingError as e:
+        print(f"translation searched by words only: {e}", file=sys.stderr, flush=True)
+        t_dense = []
+    else:
+        t_dense = _dense_leg(tbl, tv, cols, pool, where, with_vector=want_vec)
     t_sparse = _sparse_leg(tbl, translated, cols, pool, where, want_vec)
     # The number printed next to a hit must mean "how well does this match what
     # was ASKED", so cosine is recomputed against the original question.

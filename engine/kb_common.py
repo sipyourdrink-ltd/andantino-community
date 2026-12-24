@@ -6,6 +6,7 @@ import kb_runtime
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -572,6 +573,7 @@ class Embedder:
         self._st = None
         self.failed = 0
         self.ok = 0
+        self.down = 0
         if backend in ("auto", "ollama") and self._ollama_ready():
             self.backend = "ollama"
             self.name = OLLAMA_MODEL
@@ -594,21 +596,32 @@ class Embedder:
         except Exception:
             return False
 
-    def _ollama_batch(self, texts: list[str]) -> list[list[float]]:
+    def _ollama_batch(self, texts: list[str], timeout: int = 600) -> list[list[float]]:
         payload = json.dumps({"model": self.name, "input": texts}).encode()
         req = urllib.request.Request(
             f"{OLLAMA_URL}/api/embed",
             data=payload,
             headers={"Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(req, timeout=600) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read())["embeddings"]
 
-    def _runner_vectors(self, texts: list[str]) -> list[list[float]]:
-        vecs = self._ollama_batch(texts)
+    def _runner_vectors(self, texts: list[str], timeout: int = 600) -> list[list[float]]:
+        vecs = self._ollama_batch(texts, timeout)
         if len(vecs) != len(texts):
             raise ValueError(f"{len(vecs)} embeddings for {len(texts)} texts")
+        for v in vecs:
+            if len(v) != self.dim or not any(v) or not all(map(math.isfinite, v)):
+                raise ValueError(f"an embedding is not {self.dim} usable numbers")
         return vecs
+
+    def _runner_works(self) -> bool:
+        """Whether a plain text still gets a vector, so a failure is the passage's own."""
+        try:
+            self._runner_vectors(["The orchard gate is open."], timeout=60)
+        except Exception:
+            return False
+        return True
 
     QUERY_TASK = "Given a search query, retrieve relevant passages that answer the query"
 
@@ -636,12 +649,16 @@ class Embedder:
         try:
             out = self._runner_vectors(texts)
             self.ok += len(out)
+            self.down = 0
             return out
         except Exception as exc:
             if len(texts) == 1:
                 self.failed += 1
-
-                if self.failed >= 8 and self.failed > self.ok // 50:
+                # Files with a rejected passage are read again on every run, so
+                # rejected passages must not add up to a stop. Only a runner that
+                # also fails on a plain text, eight times in a row, ends the build.
+                self.down = 0 if self._runner_works() else self.down + 1
+                if self.down >= 8:
                     raise RuntimeError(
                         f"embedder failing persistently ({self.failed} single-text "
                         f"failures, {self.ok} ok): {exc}. Restart it "
