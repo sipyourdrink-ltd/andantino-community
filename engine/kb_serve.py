@@ -167,7 +167,8 @@ def index_commands(folder: Path, kb_root: Path) -> list[list[str]]:
         *([*harvest, phase] for phase in ("extract", "dedup", "classify", "order")),
         [sys.executable, str(HERE / "kb_index.py"), *root, *backend,
          "--manifest", str(manifests / "manifest.ordered.jsonl"),
-         "--labels", str(manifests / "manifest.jsonl"), "--relabel"],
+         "--labels", str(manifests / "manifest.jsonl"), "--relabel",
+         "--skipped", str(manifests / "skipped.jsonl")],
     ]
 
 

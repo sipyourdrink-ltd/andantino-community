@@ -38,6 +38,9 @@ def _parser() -> argparse.ArgumentParser:
                     help="re-embed exactly the files listed here (one absolute "
                          "path per line), hash unchanged or not; nothing else "
                          "is touched and no stale rows are pruned")
+    ap.add_argument("--skipped",
+                    help="skip log of the folder walk; rows of linked files it "
+                         "found outside the folder are deleted")
     ap.add_argument("--allow-large-prune", action="store_true",
                     help="allow a prune of more than 2 %% of the table or 500 rows "
                          "(refused by default; look at --dry-run first)")
@@ -276,6 +279,12 @@ def load_manifest(path: Path) -> list[dict]:
             continue
         rows.append(r)
     return rows
+
+def outside_links(skip_log: Path) -> set[str]:
+    """Paths the folder walk refused because they link out of the folder."""
+    rows = (json.loads(line)
+            for line in skip_log.read_text(encoding="utf-8").split("\n") if line.strip())
+    return {r["path"] for r in rows if r.get("reason") == "symlink-outside-folder"}
 
 def read_path_list(path: Path) -> set[str]:
 
@@ -562,6 +571,15 @@ def main(args: argparse.Namespace | None = None) -> int:
 
     for sp in gone:
         tbl.delete(f"path = {sql_str(sp)}")
+
+    # An earlier scan may have stored what such a link points to. These rows
+    # are not stale files, so the prune limit does not apply to them.
+    if args.skipped:
+        linked = outside_links(Path(args.skipped).expanduser()) & have.keys() - kept_map.keys()
+        for sp in sorted(linked):
+            tbl.delete(f"path = {sql_str(sp)}")
+        if linked:
+            print(f"removed {len(linked)} files that link out of the folder")
 
     t_embed = 0.0
     rows_added = 0
