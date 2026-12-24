@@ -507,10 +507,11 @@ def near_words(tbl, query: str, counts: dict[str, int], *, where: str | None = N
     plain word in `query`. Only offered to the user: a correct word the documents
     lack often has a neighbour in them, so the query is never rewritten on its own.
     A word in an address gets none: with one letter changed it is another address."""
-    addresses = [run.span() for run in re.finditer(r"\S+", query) if any(sign in run[0] for sign in _ADDRESS_SIGNS)]
+    in_address = {at for run in re.finditer(r"\S+", query) if any(sign in run[0] for sign in _ADDRESS_SIGNS)
+                  for at in range(*run.span())}
     places: dict[str, list[int]] = {}
     for word, at in plain_words(query):
-        if not any(start <= at < end for start, end in addresses):
+        if at not in in_address:
             places.setdefault(word, []).append(at)
     out: list[dict] = []
     try:

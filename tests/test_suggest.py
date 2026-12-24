@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 import unicodedata
 import unittest
 from unittest.mock import MagicMock, patch
@@ -349,6 +350,14 @@ class SuggestionTests(unittest.TestCase):
                      'agrement dept"@example.org'):
             with self.subTest(text=text):
                 self.assertIn({"word": "agrement", "near": "agreement", "at": [0]}, self.offers(text))
+
+    def test_a_long_query_does_not_take_quadratic_time(self):
+        # No white space at all, and an address for each word. The HTTP API refuses such lengths.
+        for text in ("!" * 100_000, "agrement@x " * 10_000):
+            with self.subTest(text=text[:11]):
+                began = time.process_time()
+                self.assertEqual(query.near_words(self.table, text, {"agrement": 0}), [])
+                self.assertLess(time.process_time() - began, 3)
 
     def test_a_part_of_an_abbreviation_is_not_offered(self):
         # Gershayim, and what is typed for them.
