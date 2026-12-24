@@ -23,9 +23,19 @@ If nothing is ready, check **Skip reasons** when available and the [tested forma
 
 If you run the engine from source with Ollama, a passage can fail to get an embedding. Then:
 
-- A new or changed file is left out whole, also from word search, until a rescan succeeds. A changed file's old text is already gone by then. The app counts it under **Other extraction or indexing issue**; the command-line run prints how many passages failed and in which files.
+- A new or changed file is left out whole, also from word search, until a rescan succeeds. A changed file's old text is already gone by then. The app counts it under **Other extraction or indexing issue**; the command-line run prints how many passages failed and lists up to 20 of the files.
 - A book that was already indexed and is now read [in full](#long-books) keeps its first part and still counts as ready. The rest is tried again on the next rescan.
-- An index built by an earlier version can hold such passages with a vector of zeros. They stay until the file changes. To repair known files, pass their list to `kb_index.py --only-paths`. `--rebuild` starts an empty index, so every other folder must be scanned again.
+- The run stops early only when Ollama also fails on a short test text eight times in a row. If it fails now and then, the run finishes without the affected files.
+- An index built by an earlier version can hold such passages with a vector of zeros. They stay until the file changes.
+
+To repair such files, rescan the folder that holds them. Then set `KB` to the index folder, write the absolute paths to `list.txt`, one per line, and run:
+
+```sh
+python3 engine/kb_index.py --kb-root "$KB" --manifest "$KB/harvest/manifest.ordered.jsonl" \
+  --labels "$KB/harvest/manifest.jsonl" --only-paths list.txt
+```
+
+The command reaches only the last scanned folder. Check that it prints `0 not found`. Do not use `--rebuild` for this: it starts an empty index, and every other folder must be scanned again.
 
 For [scanned PDFs](ocr-build.md#how-this-preview-handles-scans), use **Preview Source** to check the original page. Recognition of printed English, Russian and Hebrew can miss words.
 
