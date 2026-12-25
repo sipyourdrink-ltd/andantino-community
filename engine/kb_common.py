@@ -6,6 +6,7 @@ import kb_runtime
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -560,6 +561,10 @@ def hf_offline() -> bool:
                for key in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"))
 
 
+class EmbeddingError(RuntimeError):
+    """A question that has no embedding, so nothing can be ranked against it."""
+
+
 class Embedder:
 
     def __init__(self, backend: str = "auto"):
@@ -568,6 +573,7 @@ class Embedder:
         self._st = None
         self.failed = 0
         self.ok = 0
+        self.down = 0
         if backend in ("auto", "ollama") and self._ollama_ready():
             self.backend = "ollama"
             self.name = OLLAMA_MODEL
@@ -590,15 +596,32 @@ class Embedder:
         except Exception:
             return False
 
-    def _ollama_batch(self, texts: list[str]) -> list[list[float]]:
+    def _ollama_batch(self, texts: list[str], timeout: int = 600) -> list[list[float]]:
         payload = json.dumps({"model": self.name, "input": texts}).encode()
         req = urllib.request.Request(
             f"{OLLAMA_URL}/api/embed",
             data=payload,
             headers={"Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(req, timeout=600) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read())["embeddings"]
+
+    def _runner_vectors(self, texts: list[str], timeout: int = 600) -> list[list[float]]:
+        vecs = self._ollama_batch(texts, timeout)
+        if len(vecs) != len(texts):
+            raise ValueError(f"{len(vecs)} embeddings for {len(texts)} texts")
+        for v in vecs:
+            if len(v) != self.dim or not any(v) or not all(map(math.isfinite, v)):
+                raise ValueError(f"an embedding is not {self.dim} usable numbers")
+        return vecs
+
+    def _runner_works(self) -> bool:
+        """Whether a plain text still gets a vector, so a failure is the passage's own."""
+        try:
+            self._runner_vectors(["The orchard gate is open."], timeout=60)
+        except Exception:
+            return False
+        return True
 
     QUERY_TASK = "Given a search query, retrieve relevant passages that answer the query"
 
@@ -608,29 +631,41 @@ class Embedder:
             return text
         return f"Instruct: {self.QUERY_TASK}\nQuery: {text}"
 
-    def encode(self, texts: list[str], kind: str = "document") -> list[list[float]]:
-
+    def encode(self, texts: list[str], kind: str = "document") -> list[list[float] | None]:
+        """One vector per text. A passage that cannot be embedded gets None, so the
+        caller can leave its file out; a question raises EmbeddingError. A vector of
+        zeros would be stored, or searched with, as if it meant something."""
         if kind == "query":
             texts = [self._as_query(t) for t in texts]
         if self.backend != "ollama":
             vecs = self._st.encode(texts, normalize_embeddings=True, batch_size=8)
             return [list(map(float, v)) for v in vecs]
+        if kind == "query":
+            try:
+                return self._runner_vectors(texts)
+            except Exception as exc:
+                raise EmbeddingError(
+                    f"the question could not be embedded by {self.name}: {exc}") from exc
         try:
-            out = self._ollama_batch(texts)
+            out = self._runner_vectors(texts)
             self.ok += len(out)
+            self.down = 0
             return out
         except Exception as exc:
             if len(texts) == 1:
                 self.failed += 1
-
-                if self.failed >= 8 and self.failed > self.ok // 50:
+                # Files with a rejected passage are read again on every run, so
+                # rejected passages must not add up to a stop. Only a runner that
+                # also fails on a plain text, eight times in a row, ends the build.
+                self.down = 0 if self._runner_works() else self.down + 1
+                if self.down >= 8:
                     raise RuntimeError(
                         f"embedder failing persistently ({self.failed} single-text "
                         f"failures, {self.ok} ok): {exc}. Restart it "
                         "(`pkill -f 'ollama serve'; ollama serve &`) and re-run — "
                         "the index build is idempotent by file hash."
                     ) from exc
-                return [[0.0] * self.dim]
+                return [None]
             mid = len(texts) // 2
 
             return self.encode(texts[:mid]) + self.encode(texts[mid:])
@@ -709,6 +744,42 @@ RESTRICTED_PATH_RE = re.compile(
 
 MAX_TEXT_BYTES = 4 * 1024 * 1024
 MAX_PDF_BYTES = 80 * 1024 * 1024
+
+# Long books in full. Off unless the user turns it on for a folder; these limits
+# apply only there.
+FULL_BOOKS_SETTINGS = "full_books.json"
+MAX_FULL_EPUB_BYTES = 100 * 1024 * 1024
+MAX_FULL_EPUB_UNPACKED = 500 * 1024 * 1024
+MAX_BOOK_CHUNKS = 5000
+
+
+def full_book_folders(kb_root: Path | None = None) -> list[str]:
+    path = (kb_root or KB_ROOT) / FULL_BOOKS_SETTINGS
+    try:
+        stored = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except ValueError:
+        stored = None
+    # An unreadable setting must not pass for "off": that would delete rows.
+    if not isinstance(stored, list) or not all(isinstance(f, str) for f in stored):
+        raise SystemExit(f"cannot read {path}; fix or remove it")
+    return stored
+
+
+def set_full_books(folder: Path, on: bool) -> None:
+    folders = set(full_book_folders()) - {str(folder)}
+    if on:
+        folders.add(str(folder))
+    path = KB_ROOT / FULL_BOOKS_SETTINGS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staged = path.with_suffix(".tmp")
+    staged.write_text(json.dumps(sorted(folders), ensure_ascii=False), encoding="utf-8")
+    staged.replace(path)
+
+
+def under_full_books(path: str | Path, folders: list[str]) -> bool:
+    return any(Path(path).is_relative_to(folder) for folder in folders)
 
 NON_PROSE_NAMES = {
     "dockerfile", "containerfile", "makefile", "gnumakefile", "cmakelists",

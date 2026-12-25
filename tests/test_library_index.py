@@ -102,6 +102,23 @@ class LibraryIndexTests(unittest.TestCase):
         self.assertEqual(dict(counts), {"apple": 1, "plum": 0})
         self.assertEqual(self.labels(plum), original)
 
+    def test_rescan_removes_rows_of_a_link_that_leaves_the_folder(self):
+        folder = self.root / "Orchard"
+        folder.mkdir()
+        kept, moved = folder / "apple.txt", folder / "plum.txt"
+        kept.write_text("The orchard has many apple trees.")
+        moved.write_text("The orchard has many plum trees.")
+        self.scan(folder)
+        self.assertTrue(self.labels(moved))
+
+        # The indexed name now stands for a file elsewhere.
+        outside = self.root / "plum.txt"
+        moved.rename(outside)
+        moved.symlink_to(outside)
+        self.scan(folder)
+        self.assertEqual(self.labels(moved), [])
+        self.assertTrue(self.labels(kept))
+
     def test_a_number_in_a_name_does_not_count_for_its_words(self):
         folder, other = self.root / "Papers", self.root / "Other"
         folder.mkdir()

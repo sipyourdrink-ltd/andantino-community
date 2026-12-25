@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -151,7 +152,8 @@ def document_readiness(kb_root: Path, candidates: dict[str, kb_readiness.Candida
     return len(paths), approved
 
 
-def index_commands(folder: Path, kb_root: Path) -> list[list[str]]:
+def index_commands(folder: Path, kb_root: Path,
+                   full_books: bool | None = None) -> list[list[str]]:
     """The README's full build scoped to one folder: harvest `folder` into
     kb_root's manifest, then ingest that manifest into kb_root's index. The
     manifest ingest prunes nothing, so folders indexed earlier stay."""
@@ -162,12 +164,14 @@ def index_commands(folder: Path, kb_root: Path) -> list[list[str]]:
     # must not change the vector space chosen by the app on the next launch.
     frozen = (HERE.parent / "runtime/python-bin").is_file() and (HERE.parent / "models").is_dir()
     backend = ["--backend", "st"] if frozen else []
+    choice = [] if full_books is None else ["--full-books", "on" if full_books else "off"]
     return [
-        [*harvest, "walk", "--root", str(folder)],
+        [*harvest, "walk", "--root", str(folder), *choice],
         *([*harvest, phase] for phase in ("extract", "dedup", "classify", "order")),
         [sys.executable, str(HERE / "kb_index.py"), *root, *backend,
          "--manifest", str(manifests / "manifest.ordered.jsonl"),
-         "--labels", str(manifests / "manifest.jsonl"), "--relabel"],
+         "--labels", str(manifests / "manifest.jsonl"), "--relabel",
+         "--skipped", str(manifests / "skipped.jsonl")],
     ]
 
 
@@ -207,9 +211,50 @@ def _report_pdf_skips(manifest: Path) -> None:
     print(message, file=sys.stderr, flush=True)
 
 
-def run_index_pipeline(folder: Path, kb_root: Path) -> None:
-    for cmd in index_commands(folder, kb_root):
-        subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=3600)
+# Steps that run without a time limit, so stopping the server can stop them.
+UNTIMED_CHILDREN: set[subprocess.Popen] = set()
+
+
+def _run_untimed(cmd: list[str]) -> None:
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True) as child:
+        UNTIMED_CHILDREN.add(child)
+        try:
+            out, err = child.communicate()
+        finally:
+            UNTIMED_CHILDREN.discard(child)
+            if child.poll() is None:
+                child.kill()
+    if child.returncode:
+        raise subprocess.CalledProcessError(child.returncode, cmd, out, err)
+
+
+def stop_server(signum, _frame) -> None:
+    """End the running untimed step, then stop as the signal asks."""
+    for child in list(UNTIMED_CHILDREN):
+        child.terminate()
+    signal.signal(signum, signal.SIG_DFL)
+    os.kill(os.getpid(), signum)
+
+
+def _reads_full_books(folder: Path, kb_root: Path) -> bool:
+    """True when this folder, one above it or one inside it has the option on."""
+    return any(folder.is_relative_to(on) or Path(on).is_relative_to(folder)
+               for on in K.full_book_folders(kb_root))
+
+
+def run_index_pipeline(folder: Path, kb_root: Path,
+                       full_books: bool | None = None) -> None:
+    long = False
+    for cmd in index_commands(folder, kb_root, full_books):
+        # A whole book can take longer than the hour the other steps get.
+        if long and (cmd[-2:] == ["--phase", "extract"] or cmd[1].endswith("kb_index.py")):
+            _run_untimed(cmd)
+        else:
+            subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=3600)
+        if "walk" in cmd:
+            # Read after the walk, which stores the choice and rejects a broken file.
+            long = _reads_full_books(folder, kb_root)
         if cmd[-2:] == ["--phase", "extract"]:
             _report_pdf_skips(kb_root / "harvest" / "manifest.jsonl")
 
@@ -231,20 +276,20 @@ class IndexJob:
         self._snapshot = kb_readiness.load(kb_root) if kb_root is not None else None
         self._readiness_error: str | None = None
 
-    def start(self, folder: Path) -> bool:
+    def start(self, folder: Path, full_books: bool | None = None) -> bool:
         with self._lock:
             if self._indexing:
                 return False
             self._indexing, self._error, self._folder = True, None, str(folder)
             self._readiness_error = None
-        threading.Thread(target=self._run, args=(folder,), daemon=True).start()
+        threading.Thread(target=self._run, args=(folder, full_books), daemon=True).start()
         return True
 
-    def _run(self, folder: Path) -> None:
+    def _run(self, folder: Path, full_books: bool | None = None) -> None:
         error = None
         ocr_only = False
         try:
-            run_index_pipeline(folder, self.kb_root)
+            run_index_pipeline(folder, self.kb_root, full_books)
         except NoSelectableText as e:
             error, ocr_only = str(e), True
         except subprocess.CalledProcessError as e:
@@ -407,8 +452,12 @@ class KBQueryHandler(BaseHTTPRequestHandler):
             self._send_error(400, "Bad Request",
                              {"error": "folder must be an absolute path to an existing directory"})
             return
+        full_books = body.get("full_books")
+        if "full_books" in body and not isinstance(full_books, bool):
+            self._send_error(400, "Bad Request", {"error": "full_books must be true or false"})
+            return
         folder_path = Path(folder).resolve()
-        if not job.start(folder_path):
+        if not job.start(folder_path, full_books):
             self._send_error(409, "Conflict", {"error": "an index job is already running"})
             return
         self._send_json(202, {"indexing": True, "folder": str(folder_path)})
@@ -791,6 +840,8 @@ def main(args: argparse.Namespace | None = None):
     print(f"Serving KB search on http://{httpd.server_address[0]}:{httpd.server_address[1]}",
           flush=True)
     threading.Thread(target=warm_up, daemon=True).start()
+    # The app stops the server with SIGTERM; an untimed step must not outlive it.
+    signal.signal(signal.SIGTERM, stop_server)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

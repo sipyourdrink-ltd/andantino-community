@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+from itertools import zip_longest
 import os
 import re
 import sys
@@ -807,10 +808,18 @@ def _with_translation(tbl, ranked, window, translated, emb, qv, cols, pool,
     stays, and the best translated hits it did not already put in the window
     are appended to it: only the cross-encoder can lift them above it.
 
+    Without an embedding of the translation only its words are searched: what
+    the question already found must not be lost to an addition that failed.
+
     Returns the new ranking and the appended hits (still to be scored).
     """
-    tv = emb.encode([translated], kind="query")[0]
-    t_dense = _dense_leg(tbl, tv, cols, pool, where, with_vector=want_vec)
+    try:
+        tv = emb.encode([translated], kind="query")[0]
+    except K.EmbeddingError as e:
+        print(f"translation searched by words only: {e}", file=sys.stderr, flush=True)
+        t_dense = []
+    else:
+        t_dense = _dense_leg(tbl, tv, cols, pool, where, with_vector=want_vec)
     t_sparse = _sparse_leg(tbl, translated, cols, pool, where, want_vec)
     # The number printed next to a hit must mean "how well does this match what
     # was ASKED", so cosine is recomputed against the original question.
@@ -868,6 +877,50 @@ def search(tbl, query: str, k: int = 10, mode: str = "hybrid", where: str | None
                                    rerank=rerank, xlang=xlang)[0]
 
 
+def _and(where: str | None, clause: str) -> str:
+    return f"({where}) AND {clause}" if where else clause
+
+
+def _book_candidates(tbl, query, qv, cols, pool, where, mode, want_vec, limit):
+    """The best passage of each document among the rows the full-books option
+    added. They are searched apart, so a long book cannot push notes out of the
+    candidate pool."""
+    dense = (_dense_leg(tbl, qv, cols, pool, where, with_vector=want_vec)
+             if qv is not None and mode != "fts" else [])
+    sparse = _sparse_leg(tbl, query, cols, pool, where, want_vec) if mode != "vector" else []
+    for r in sparse:
+        if qv is not None and r["cosine"] is None and r.get("_vector") is not None:
+            r["cosine"] = round(cosine(qv, r["_vector"]), 4)
+    if mode == "vector":
+        ranked = [(r, r["cosine"]) for r in dense]
+    elif mode == "fts":
+        ranked = [(r, r["bm25"]) for r in sparse]
+    else:
+        ranked = _rrf([dense, sparse])
+    best: dict[str, tuple] = {}
+    for r, order in ranked:
+        r["_added"] = True
+        best.setdefault(r["path"], (r, order))
+    return list(best.values())[:limit]
+
+
+def _keep_room(docs: list[tuple], k: int, reranked: bool) -> list[tuple]:
+    """Cut to `k` while passages from the added rows take at most half, as long
+    as there are other documents that answer."""
+    held = [r for r, _ in docs
+            if not r.get("_added") and not (reranked and r["rerank"] < RERANK_WEAK)]
+    held = {id(r) for r in held[: k - k // 2]}
+    free = k - len(held)
+    out = []
+    for r, order in docs:
+        if id(r) in held:
+            out.append((r, order))
+        elif free > 0:
+            out.append((r, order))
+            free -= 1
+    return out
+
+
 def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
                             where: str | None = None, emb=None, per_chunk: bool = False,
                             collapse: str = "path", rerank: bool = True,
@@ -877,6 +930,11 @@ def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
     cols = _cols(tbl)
     pool = max(k * 5, 40)
     have = set(tbl.schema.names)
+    # Rows added by the full-books option are searched apart from the rest.
+    added = "depth" in have and tbl.count_rows(filter="depth = 'extra'") > 0
+    added_where = _and(where, "depth = 'extra'") if added else None
+    if added:
+        where = _and(where, "depth IS NULL")
     if xlang is None:
         xlang = XLANG_DEFAULT
 
@@ -941,8 +999,15 @@ def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
                                                cols, pool, lw, want_vec)
         score_rerank(query, lang_extra)
         window += len(lang_extra)
+    books = (_book_candidates(tbl, query, qv, cols, pool, added_where, mode,
+                              want_vec, max(k, 3)) if added else [])
     if rerank:
-        ranked = band_sort(ranked[:window], prefer_lang=lang)
+        score_rerank(query, books)
+        ranked = band_sort(ranked[:window] + books, prefer_lang=lang)
+    elif books:
+        # No common score to merge on: take turns, the rest of the index first.
+        pairs = zip_longest(ranked, books)
+        ranked = [hit for pair_ in pairs for hit in pair_ if hit is not None]
     # One answer per document. Five chunks of the same note are one answer, and
     # showing them five times spent the whole result list on one file — measured
     # on this corpus, two of five slots were repeats of a hit already listed.
@@ -954,6 +1019,7 @@ def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
     # the other copy's path; by path they look like two answers.
     out: list[dict] = []
     seen: set[str] = set()
+    docs = []
     for r, order in ranked:
         key = r["path"]
         if collapse == "content" and r.get("file_sha256"):
@@ -961,8 +1027,13 @@ def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
         if not per_chunk and collapse != "none" and key in seen:
             continue
         seen.add(key)
+        docs.append((r, order))
+    if added:
+        docs = _keep_room(docs, k, rerank)
+    for r, order in docs:
         r = dict(r)
         r.pop("_vector", None)
+        r.pop("_added", None)
         if r.get("rerank") is not None:
             # The only number here that is comparable ACROSS queries.
             r["score"], r["score_kind"] = r["rerank"], "rerank"

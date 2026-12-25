@@ -22,6 +22,10 @@ Remember paying a security deposit, but forgot which file has the receipt? Searc
 
 **Scanned PDFs.** The [offline recognizer](docs/ocr-build.md) uses Apple Vision and Tesseract for PDF pages without readable text. It supports printed English, Russian and Hebrew. Rescan the folder after upgrading. Open the original page to check the result. [Try five fictional scans and mixed pages](docs/scans).
 
+**Long books are only partly searchable.** By default, a PDF with more than 60 pages, over 12 MB or made by a publisher or LaTeX tool is usually read for pages 1–2 only. An EPUB over 4 MB and a PDF over 80 MB are skipped. A smaller EPUB is indexed for its first 60,000 characters.
+
+The source can index such books in full, one folder at a time. It is off by default and is not in the 0.2.1 download. **Full-book indexing stores a copy of the text on this Mac. Some licences limit copying. Check yours before you turn it on. Disconnect AI clients if excerpts must not leave.** [Limits and commands](docs/local-data.md#long-books).
+
 ## Install on Mac
 
 **0.2.1 Preview · Apple Silicon · macOS 15+ · 3.02 GB** including both search models and offline OCR. Allow 12 GiB of free space.
