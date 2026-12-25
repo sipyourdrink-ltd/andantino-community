@@ -129,9 +129,12 @@ def call_budget(name, embedding):
 class Reader:
     """A single private stdio session. Forward only validated tool inputs."""
 
-    def __init__(self, index, library, *, embedding=None):
+    def __init__(self, index, library, *, embedding=None, idle_seconds=IDLE_SECONDS):
+        if type(idle_seconds) is not int or not 0 <= idle_seconds <= IDLE_SECONDS:
+            raise ValueError("Reader idle seconds must be an integer from 0 to 120")
         self.index, self.library = index, library
         self.embedding = embedding
+        self.idle_seconds = idle_seconds
         self.hybrid_ready = False
         self.lock = asyncio.Lock()
         self.process = self.scratch = self.timer = None
@@ -203,15 +206,21 @@ class Reader:
         async with self.lock:
             if self.timer:
                 self.timer.cancel()
+                self.timer = None
             try:
                 async with asyncio.timeout(call_budget(name, self.embedding)):
                     result = await self._exchange(name, arguments)
+                    if self.idle_seconds == 0:
+                        # Reap the child before releasing the per-reader lock.
+                        # A second call must not overlap its predecessor's cache.
+                        await self._stop()
             except BaseException:
                 await self._stop()
                 raise
-            self.timer = asyncio.get_running_loop().call_later(
-                IDLE_SECONDS, lambda: asyncio.create_task(self.close()),
-            )
+            if self.idle_seconds:
+                self.timer = asyncio.get_running_loop().call_later(
+                    self.idle_seconds, lambda: asyncio.create_task(self.close()),
+                )
             return result
 
 
@@ -364,12 +373,16 @@ def main():
     parser.add_argument("--allowed-origin", action="append", default=[])
     parser.add_argument("--bind", choices=("127.0.0.1", "0.0.0.0"), default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--reader-idle-seconds", type=int, default=IDLE_SECONDS,
+                        help="Keep the isolated reader for 0 to 120 idle seconds; 0 releases it after each call")
     parser.add_argument("--hybrid-gguf-sha256", help="Enable hybrid search with this GGUF digest")
     parser.add_argument("--ollama-version", help="Exact release shared with the document indexer")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--bearer-file", type=Path)
     group.add_argument("--access-file", type=Path)
     args = parser.parse_args()
+    if not 0 <= args.reader_idle_seconds <= IDLE_SECONDS:
+        parser.error("--reader-idle-seconds must be an integer from 0 to 120")
     if sys.platform != "linux" or not all(
         p.is_absolute() and p != Path("/") and p.resolve() == p for p in (args.index, args.library)
     ):
@@ -393,7 +406,8 @@ def main():
             embedding = hybrid.contract(args.hybrid_gguf_sha256, args.ollama_version)
         except ValueError as exc:
             parser.error(str(exc))
-    app = application(auth, Reader(args.index, args.library, embedding=embedding),
+    app = application(auth, Reader(args.index, args.library, embedding=embedding,
+                                   idle_seconds=args.reader_idle_seconds),
                       {h.lower() for h in args.allowed_host}, set(args.allowed_origin))
     web.run_app(app, host=args.bind, port=args.port, access_log=None, print=None,
                 backlog=16, keepalive_timeout=10, shutdown_timeout=5)
