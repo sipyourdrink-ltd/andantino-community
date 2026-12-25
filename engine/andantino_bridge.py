@@ -18,6 +18,7 @@ SANDBOX_PROFILE = (
     '(deny file-write* (subpath (param "INDEX")))'
 )
 MAX_MESSAGE_BYTES = 128 * 1024
+PRIVATE_VECTOR = "andantino/queryVector"
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 MODERN_VERSION = "2026-07-28"
 VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
@@ -185,6 +186,7 @@ def main(*, sandboxed=False):
                 os.dup2(2, 1)
                 stdio(sys.stdin.buffer, replies, IndexTools(
                     args.index, library=os.environ.get("ANDANTINO_LIBRARY"),
+                    hybrid=json.loads(os.environ.get("ANDANTINO_HYBRID", "null")),
                 ))
         else:
             tools = IndexTools(args.index)
@@ -202,8 +204,9 @@ def main(*, sandboxed=False):
 
 class IndexTools:
     library = None
+    hybrid = None
 
-    def __init__(self, index, *, library=None):
+    def __init__(self, index, *, library=None, hybrid=None):
         import kb_query
         import kb_readiness
 
@@ -211,6 +214,7 @@ class IndexTools:
         self.readiness = kb_readiness
         self.index = index
         self.library = library
+        self.hybrid = hybrid if library is not None else None
         self.approved = self.read_scope()
         if self.approved is None:
             raise ValueError("Complete a verified Andantino library scan before connecting")
@@ -238,27 +242,64 @@ class IndexTools:
             raise ValueError("Approved library changed or became unavailable. Reconnect explicitly.")
         return self.approved[2]
 
+    def hybrid_ready(self):
+        if self.hybrid is None:
+            return False
+        from andantino_hybrid import index_matches
+
+        return index_matches(self.index, self.table, self.hybrid)
+
     def status(self):
         where = self.approved_filter()
         chunks = self.table.count_rows(filter=where) if where else 0
         self.approved_filter()
-        return {"chunks": chunks, "mode": "fts", "read_only": True}
+        status = {"chunks": chunks, "mode": "fts", "read_only": True}
+        if self.hybrid is not None:
+            if self.hybrid_ready():
+                status["mode"] = "hybrid"
+            else:
+                status["fallback_reason"] = "hybrid_index_unavailable"
+        return status
 
-    def search(self, query, limit=5):
+    def search(self, query, limit=5, *, query_vector=None):
         if not isinstance(query, str) or not 1 <= len(query.strip()) <= 500:
             raise ValueError("Expected 1 to 500 nonblank characters")
         if type(limit) is not int or not 1 <= limit <= 20:
             raise ValueError("limit must be an integer from 1 to 20")
         where = self.approved_filter()
         data = {"hits": [], "confidence": None, "verdict": None}
+        mode, fallback = "fts", None
+        if where and self.hybrid is not None:
+            if not self.hybrid_ready():
+                fallback = "hybrid_index_unavailable"
+            elif query_vector is None:
+                fallback = "query_embedding_unavailable"
+            else:
+                from andantino_hybrid import QueryVector
+
+                try:
+                    emb = QueryVector(query.strip(), query_vector)
+                    hits = self.engine.search(
+                        self.table, query.strip(), k=limit, mode="hybrid", where=where,
+                        emb=emb, rerank=False, xlang=False, require_dense=True,
+                    )
+                except Exception:
+                    fallback = "hybrid_search_unavailable"
+                else:
+                    if self.hybrid_ready():
+                        data["hits"] = hits
+                        mode = "hybrid"
+                    else:
+                        fallback = "hybrid_index_unavailable"
         if where:
-            try:
-                data = self.engine.query_payload(
-                    self.table, query.strip(), limit, mode="fts", where=where,
-                    rerank=False, xlang=False,
-                )
-            except SystemExit as exc:
-                raise ValueError("Cannot search the selected index") from exc
+            if mode == "fts":
+                try:
+                    data = self.engine.query_payload(
+                        self.table, query.strip(), limit, mode="fts", where=where,
+                        rerank=False, xlang=False,
+                    )
+                except SystemExit as exc:
+                    raise ValueError("Cannot search the selected index") from exc
             if self.engine._FTS_WARNED:
                 raise ValueError("Full-text search unavailable. Check the selected index.")
         self.approved_filter()
@@ -280,10 +321,12 @@ class IndexTools:
                     "text": text[:limit]}
 
         return {
-            "mode": "fts",
+            "mode": mode,
+            **({"fallback_reason": fallback} if fallback else {}),
             "hits": [
                 {
                     **{key: hit.get(key) for key in keys},
+                    **({"rrf": hit["rrf"]} if mode == "hybrid" else {}),
                     **({"ocr_page": hit["ocr_page"]} if "ocr_page" in hit else {}),
                     **passage(hit),
                 }
@@ -380,7 +423,11 @@ def call_tool(tools, params, *, modern=False):
         if name == "status" and not arguments:
             value = tools.status()
         elif name == "search" and not arguments.keys() - {"query", "limit"}:
-            value = tools.search(arguments.get("query"), arguments.get("limit", 5))
+            # HTTP reconstructs this private frame; client metadata never reaches it.
+            extra = {}
+            if modern and getattr(tools, "hybrid", None) is not None:
+                extra["query_vector"] = params["_meta"].get(PRIVATE_VECTOR)
+            value = tools.search(arguments.get("query"), arguments.get("limit", 5), **extra)
         else:
             raise ValueError("Unknown tool or argument")
         result = {"content": [{"type": "text", "text": dump(value)}], "isError": False}

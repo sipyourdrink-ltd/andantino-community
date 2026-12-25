@@ -1,0 +1,25 @@
+# Also include compose.yaml, compose.cloudflare.yaml and compose.hybrid.yaml.
+services:
+  mcp-access:
+    networks: [default, model]
+    depends_on:
+      ollama:
+        condition: service_started
+    command:
+      - engine/andantino_http.py
+      - --index
+      - /data/index
+      - --library
+      - /books
+      - --bind
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --allowed-host
+      - ${ANDANTINO_ACCESS_HOST:?Set ANDANTINO_ACCESS_HOST}
+      - --access-file
+      - /run/secrets/access_config
+      - --hybrid-gguf-sha256
+      - ${ANDANTINO_GGUF_SHA256:?Pin the exact GGUF SHA-256}
+      - --ollama-version
+      - "0.40.26"
