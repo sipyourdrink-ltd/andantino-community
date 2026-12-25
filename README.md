@@ -60,12 +60,17 @@ idle. This deployment loads no embedding model and includes no OCR.
 
 **We recommend Claude Code** for local setup on your Mac. You can also use another local agent that supports MCP over stdio.
 
-Give your agent [the installation instructions](https://getandantino.com/llms.txt) or [configure MCP over stdio](docs/mcp.md). The local bridge reads one approved index. It offers two tools.
+Give your agent [the installation instructions](https://getandantino.com/llms.txt) or [configure MCP over stdio](docs/mcp.md). The local bridge reads one approved index. The published 0.2.1 Preview offers `status` and `search`; current Linux source builds also offer `read_passages`.
 
-| Tool | Example input | Result |
-| --- | --- | --- |
-| `status` | `{}` | Indexed chunk count and read-only search mode |
-| `search` | `{"query":"Nectarine","limit":3}` | Matching excerpts and source paths |
+| Tool | Example input | Result | Availability |
+| --- | --- | --- | --- |
+| `status` | `{}` | Indexed chunk count and read-only search mode | Preview and source builds |
+| `search` | `{"query":"Nectarine","limit":3}` | Matching excerpts and source paths | Preview and source builds |
+| `read_passages` | `{"source":"example.md","chunk_idx":0,"radius":1}` | Up to five indexed passages with individual citations | Current Linux source builds |
+
+[Bounded passage context](docs/mcp.md#read-neighboring-indexed-passages) reuses
+existing indexed text without a model call. Check the connected server's
+`tools/list`; the published Preview download is unchanged.
 
 Start with fictional PDFs. A connected client may forward excerpts to its provider. Approve the folder and where its contents may go before using personal files.
 

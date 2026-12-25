@@ -49,7 +49,8 @@ class MCPTests(unittest.TestCase):
                     self.assertEqual(result["capabilities"], {"tools": {}})
                     self.assertEqual(result["_meta"][bridge.SERVER_KEY], bridge.SERVER_INFO)
                 else:
-                    self.assertEqual({tool["name"] for tool in result["tools"]}, {"status", "search"})
+                    self.assertEqual({tool["name"] for tool in result["tools"]},
+                                     {"status", "search", "read_passages"})
         self.assertEqual(self.tools.calls, [])
 
     def test_calls_need_no_handshake_and_preserve_structured_results(self):

@@ -135,11 +135,12 @@ class Reader:
         self.index, self.library = index, library
         self.embedding = embedding
         self.idle_seconds = idle_seconds
-        self.hybrid_ready = False
+        self.hybrid_ready = None  # Unknown until this worker reports its index mode.
         self.lock = asyncio.Lock()
         self.process = self.scratch = self.timer = None
 
     async def _stop(self):
+        self.hybrid_ready = None
         if self.timer:
             self.timer.cancel()
             self.timer = None
@@ -161,6 +162,7 @@ class Reader:
 
     async def _exchange(self, name, arguments):
         if self.process is None:
+            self.hybrid_ready = None
             self.scratch = bridge.reader_scratch(self.index)
             command, env = bridge.reader_command(
                 self.index, self.scratch.name, ["--index", str(self.index), "stdio"],
@@ -173,9 +175,10 @@ class Reader:
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
             )
-            if self.embedding is not None and name == "search":
-                # Check the isolated reader's stamp once before waking a model.
-                await self._exchange("status", {})
+        if self.embedding is not None and name == "search" and self.hybrid_ready is None:
+            # A context read may have created the worker first. Check its stamp
+            # on the first search; a known unavailable index must stay model-free.
+            await self._exchange("status", {})
         metadata = {bridge.VERSION_KEY: bridge.MODERN_VERSION, bridge.CAPABILITIES_KEY: {}}
         if self.embedding is not None and self.hybrid_ready and name == "search":
             arguments = {**arguments, "query": arguments["query"].strip()}

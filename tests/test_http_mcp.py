@@ -81,7 +81,7 @@ class HTTPTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((response.status, await response.read()), (202, b""))
         response = await self.client.post("/mcp", headers=headers, json=rpc("tools/list"))
         tools = (await response.json())["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["status", "search"])
+        self.assertEqual([t["name"] for t in tools], ["status", "search", "read_passages"])
         for params in ({"name": "index"}, {"name": "search", "arguments": {"query": " "}},
                        {"name": "search", "arguments": {"query": "fruit", "limit": 21}},
                        {"name": "status", "arguments": {"path": "/elsewhere"}}):

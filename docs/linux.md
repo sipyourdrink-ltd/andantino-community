@@ -3,7 +3,7 @@
 Start with a disposable document. The [Compose file](../compose.yaml) separates indexing from search.
 
 - `index` builds a LanceDB full-text index from an explicit file list. It runs once with networking disabled. Only this job can write to the index.
-- `mcp` serves authenticated HTTP requests at `/mcp`. It exposes only `status` and `search`. The source and index mounts are read-only. A sandboxed worker reads the approved index without network access.
+- `mcp` serves authenticated HTTP requests at `/mcp`. Current source builds expose `status`, `search` and `read_passages`. The source and index mounts are read-only. A sandboxed worker reads the approved index without network access. [Bounded passage context](mcp.md#read-neighboring-indexed-passages) reuses the index without model calls.
 
 The Compose configuration below defaults to full-text search and requires no embedding model. Optional hybrid HTTP search uses a separately prepared vector index and a matching local Ollama model. The sandboxed reader performs retrieval, and the HTTP process obtains the query embedding from Ollama. The [Mac app and stdio bridge](mcp.md) run independently.
 

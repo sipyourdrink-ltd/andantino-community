@@ -80,7 +80,7 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(result["protocolVersion"], protocol)
                 session.notify("notifications/initialized")
                 tools = session.request("tools/list", {})["result"]["tools"]
-                self.assertEqual({t["name"] for t in tools}, {"search", "status"})
+                self.assertEqual({t["name"] for t in tools}, {"search", "status", "read_passages"})
                 self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools))
 
     def test_published_downloads_match_the_installer(self):
