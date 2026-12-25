@@ -62,6 +62,112 @@ Run the commands individually. The last command waits for an MCP client. Run it 
 
 The local bridge sends matches to the connected client. That client may forward them to a cloud service. Keep the test library separate. Disconnect the client before changing libraries, and check the approved scope before you reconnect.
 
+## Search across languages with current source builds
+
+The updated source bridge accepts an optional `alternate_query`. Existing
+0.2.1 Preview installers retain their original `query` and `limit` interface;
+check `tools/list` on the server you actually connected before using new fields.
+
+A multilingual agent can keep the user's question and supply one faithful
+translation into the source language in the same call. For English sources:
+
+```json
+{
+  "query": "Как отменить задание?",
+  "alternate_query": "How can a task be cancelled?",
+  "limit": 5
+}
+```
+
+The server searches both forms and combines their ranks. It does not install a
+translator, call an external translation API, or discard the original question.
+The connected agent supplies the translation. Preserve identifiers, names and
+intent; do not add a guessed answer to the translated query. The initialization
+instructions and search tool description explain this workflow to agents.
+
+Each query is limited to 500 characters; at most two distinct queries run.
+Case and whitespace duplicates run once. On a configured Linux hybrid server,
+both query vectors come from one bounded request to the same pinned local
+embedding model. The existing embedding and retrieval time budgets still
+apply. No document embeddings need to be recomputed.
+
+Expanded responses include `query_count`, `query_strategy` and `query_modes`.
+Each hit's `query_matches` identifies the matching query by index (`0` for the
+original, `1` for the alternate), and `query_rrf` is its fused rank score. These
+are retrieval diagnostics, not probabilities that an answer is correct. If a
+query falls back to full-text search, `query_fallbacks` records which one;
+different modes produce `mode: "mixed"`. The original per-query score on a hit
+belongs to its first contributing query and should not be compared across
+languages.
+
+## Search within a returned source
+
+On the Linux server, search results contain paths relative to the approved
+library. If the right book appears with an unrelated passage, repeat the search
+with that exact path in `source` and a more precise question:
+
+```json
+{
+  "query": "When does cancellation take effect?",
+  "source": "guides/task-lifecycle.md",
+  "limit": 5
+}
+```
+
+This returns separate passages from the selected source instead of at most one
+passage per book. It can be combined with `alternate_query`. It only narrows the
+approved library; it cannot read another directory or an excluded source. The
+response includes `search_scope.source` so the client can see the restriction.
+Use only paths returned by the connected server. A stdio server without a
+configured relative library root reports that source focus is unavailable.
+
+## Read neighboring indexed passages
+
+Current source builds also advertise `read_passages` in `tools/list`. The
+0.2.1 Preview download does not include this tool. Rebuild and recreate the
+Linux MCP service from the updated source, then reconnect the client and check
+its tool list. The tool requires the configured relative library root used by
+the Linux HTTP server; an older local stdio setup without that root cannot use
+it. Existing document extraction and embeddings are reused.
+
+When a search result points to a promising section but stops before the needed
+detail, use its exact returned `path` as `source` and its `chunk_idx`:
+
+```json
+{
+  "source": "guides/task-lifecycle.md",
+  "chunk_idx": 3,
+  "radius": 1
+}
+```
+
+The default radius is 1; valid values are 0, 1 and 2. Radius 0 reads only the
+center. Radius 2 can return up to five existing chunks, in ascending chunk
+order. `chunk_idx` must be an integer from 0 through 2147483647. Results include
+`source`, `chunk_idx`, `radius`, `read_only`, `center_found` and `passages`.
+Each passage retains its own relative `path`, `chunk_idx`, `start_line`,
+`heading_path`, text and optional `ocr_page`. Use those individual coordinates
+when citing; do not assign the center's citation to all neighboring text.
+
+Only the existing approved index is read. No document is opened, no embedding
+or translation request runs, and vector columns are not selected. Each passage
+has the same text bound as a Linux search hit: 3,800 characters, plus at most
+512 heading characters. Repeated heading prefixes are omitted from long text
+so the passage body fits. These are indexed excerpts, not a complete chapter.
+
+An absent or unapproved center returns `center_found: false` and an
+empty `passages` list; the reader does not substitute a nearby chunk. Missing
+neighbors and source boundaries can produce fewer passages. Changed library
+approval revokes the session and requires an explicit reconnect. Ambiguous
+duplicate coordinates are an error. Context retrieval does not repair missing
+extraction or guarantee that the answer lies in the requested window.
+
+Read the actual passage and its heading before citing it. A matching filename
+alone is not support for an answer, and zero matches do not prove that the
+library contains no answer. Query expansion, source focus and bounded context
+improve how an agent explores the library; they are not a guarantee of
+retrieval accuracy.
+
 [Server source](../engine/andantino_bridge.py) · [Back to Andantino](../README.md)
 
 ## Scanned PDF pages

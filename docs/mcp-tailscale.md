@@ -26,7 +26,7 @@ The client URL in this example is `https://library.example-tailnet.ts.net:8443/m
 
 Transfer the server's `mcp_token` file over a trusted encrypted channel to `~/.config/andantino/mcp_token` on the client. Keep the directory private and the file readable only by its owner. Never paste the token into a chat, a URL, an argument, a configuration committed to Git or a debug log.
 
-Run this Python 3 check on the client. It reads the token directly from the file, checks that a request without it receives HTTP 401, then checks the two tools against the example document. It prints only the outcome.
+Run this Python 3 check on the client with the current source build. It reads the token directly from the file, checks that a request without it receives HTTP 401, then checks status, search and bounded passage context against the example document. It prints only the outcome.
 
 ```sh
 chmod 600 "$HOME/.config/andantino/mcp_token"
@@ -71,7 +71,12 @@ if not (status["read_only"] and status["mode"] == "fts" and status["chunks"] > 0
 hits = call("search", {"query": "quince", "limit": 1})["hits"]
 if not hits or hits[0]["path"] != "example.md" or "quince" not in hits[0]["text"]:
     raise SystemExit("Expected the example document")
-print("Authentication, status and sample search passed")
+context = call("read_passages", {"source": hits[0]["path"],
+                                "chunk_idx": hits[0]["chunk_idx"], "radius": 0})
+if (not context["center_found"] or len(context["passages"]) != 1
+        or context["passages"][0]["text"] != hits[0]["text"]):
+    raise SystemExit("Expected the same indexed passage")
+print("Authentication, status, sample search and passage context passed")
 PY
 ```
 

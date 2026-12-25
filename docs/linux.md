@@ -3,7 +3,7 @@
 Start with a disposable document. The [Compose file](../compose.yaml) separates indexing from search.
 
 - `index` builds a LanceDB full-text index from an explicit file list. It runs once with networking disabled. Only this job can write to the index.
-- `mcp` serves authenticated HTTP requests at `/mcp`. It exposes only `status` and `search`. The source and index mounts are read-only. A sandboxed worker reads the approved index without network access.
+- `mcp` serves authenticated HTTP requests at `/mcp`. Current source builds expose `status`, `search` and `read_passages`. The source and index mounts are read-only. A sandboxed worker reads the approved index without network access. [Bounded passage context](mcp.md#read-neighboring-indexed-passages) reuses the index without model calls.
 
 The Compose configuration below defaults to full-text search and requires no embedding model. Optional hybrid HTTP search uses a separately prepared vector index and a matching local Ollama model. The sandboxed reader performs retrieval, and the HTTP process obtains the query embedding from Ollama. The [Mac app and stdio bridge](mcp.md) run independently.
 
@@ -125,9 +125,25 @@ These are configured ceilings. Actual storage and memory use depend on the files
 | Input | PDF up to 80 MiB with a text layer, EPUB up to 100 MiB and 500 MiB unpacked, text up to 4 MiB (`.txt`, `.md`, `.markdown`, `.rst`, `.org`, `.adoc`). No OCR. |
 | Extraction | One converter at a time, 300 seconds and 16 MiB of converter output per PDF or EPUB. Up to 5,000 passages per file. |
 | Approved scope | At most 1,500 searchable files and a 256 KiB filter. Long paths can lower the file count. |
-| HTTP | 128 KiB request body, 8 concurrent handlers, one serialized worker per service. A worker call times out after 30 seconds. The worker exits after 120 idle seconds and starts again on demand. |
+| HTTP | 128 KiB request body, 8 concurrent handlers, one serialized worker per service. A worker call times out after 30 seconds. By default, the worker exits after 120 idle seconds and starts again on demand. |
 | Search | Query of 1–500 nonblank characters. Default 5 hits, maximum 20. Up to 3,800 characters per HTTP passage. |
 
 HTTP citations include a path relative to the approved folder, the last 512 characters of the heading path, starting line and chunk number. The line refers to extracted text. Check the original before citing a PDF page.
+
+### Release reader memory between calls
+
+For a memory-constrained host, add `--reader-idle-seconds 0` to the existing
+`engine/andantino_http.py` command, preserving its other arguments. This waits
+for the isolated reader to exit and removes its temporary directory before a
+successful call returns. The next call starts a fresh reader, so it can take
+longer. The flag accepts whole seconds from 0 to 120; the default remains 120.
+
+Apply the setting to each configured reader service. Two services have separate
+workers and locks: this setting releases retained reader memory between calls,
+but it does not serialize requests across services or bound total host memory.
+It does not change the embedding model, its keep-alive setting, the stored
+vectors, authentication or the approved library. Measure memory, response time
+and the host's other services after changing it; process cleanup alone does not
+establish that a host resource problem is fixed.
 
 [Indexer](../engine/kb_ingest_fts.py) · [HTTP transport](../engine/andantino_http.py) · [Linux confinement](../engine/andantino_sandbox.py)

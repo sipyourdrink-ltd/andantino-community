@@ -948,8 +948,12 @@ def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
             raise ValueError("This index has no embeddings. Use --mode fts.")
         rerank = False
         xlang = False
-    # Rows added by the full-books option are searched apart from the rest.
-    added = "depth" in have and tbl.count_rows(filter="depth = 'extra'") > 0
+    # Document-level browsing reserves room for notes by searching added book
+    # rows separately. Explicit passage requests need the raw chunk ranking:
+    # _book_candidates would otherwise discard all but one added passage per
+    # book before per_chunk/collapse='none' can take effect.
+    added = (not per_chunk and collapse != "none" and "depth" in have
+             and tbl.count_rows(filter="depth = 'extra'") > 0)
     added_where = _and(where, "depth = 'extra'") if added else None
     if added:
         where = _and(where, "depth IS NULL")

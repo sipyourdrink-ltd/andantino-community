@@ -112,7 +112,7 @@ piece of a word, such as `mation` where a line ends in `infor-`, or the name of 
 HTML entity.
 
 The Mac app sends the selected folder on both routes. The MCP bridge checks
-its approved scan independently for `status` and `search`.
+its approved scan independently on every library read.
 
 ## Boundaries
 

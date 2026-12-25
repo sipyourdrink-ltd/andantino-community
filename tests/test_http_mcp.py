@@ -81,7 +81,7 @@ class HTTPTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((response.status, await response.read()), (202, b""))
         response = await self.client.post("/mcp", headers=headers, json=rpc("tools/list"))
         tools = (await response.json())["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["status", "search"])
+        self.assertEqual([t["name"] for t in tools], ["status", "search", "read_passages"])
         for params in ({"name": "index"}, {"name": "search", "arguments": {"query": " "}},
                        {"name": "search", "arguments": {"query": "fruit", "limit": 21}},
                        {"name": "status", "arguments": {"path": "/elsewhere"}}):
@@ -156,7 +156,7 @@ class HTTPTests(unittest.IsolatedAsyncioTestCase):
 class WorkerTests(unittest.IsolatedAsyncioTestCase):
     async def test_idle_and_timeout_reap_the_reader(self):
         with tempfile.TemporaryDirectory() as root:
-            reader = http.Reader(Path(root) / "index", Path(root) / "library")
+            reader = http.Reader(Path(root) / "index", Path(root) / "library", idle_seconds=1)
             self.addAsyncCleanup(reader.close)
             program = """
 import json, sys
@@ -165,7 +165,7 @@ for line in sys.stdin:
 """
             with patch.object(bridge, "reader_command", return_value=(
                 [sys.executable, "-IB", "-c", program], {}
-            )), patch.object(http, "IDLE_SECONDS", 0.05):
+            )):
                 await reader.call("status", {})
                 child = reader.process
                 await reader.call("status", {})
