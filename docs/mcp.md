@@ -131,6 +131,26 @@ the choice alone does not establish limits on latency or peak memory, or prove
 DNS stability or answer accuracy. It does not unload a model used by another request.
 Inspect the returned passages before using them as evidence.
 
+### Reformulate without losing the question
+
+Full-text search matches indexed terms; shared terms alone do not establish the
+relationship a question asks about. For a conceptual question, a concise keyword
+`alternate_query` can complement the original `query`. Preserve the domain,
+named entities and requested relationship when reformulating. If results switch
+to another topic, refine those anchors instead of reducing the question to a
+generic phrase. Use faithful synonyms, without adding a guessed explanation.
+
+Restrict `source` only to an actually returned source whose content is relevant.
+Search within that source for the missing detail. Read neighboring passages when
+a result already connects the question's concepts and adjacent text may complete
+the support. If the inspected passages still do not support the claim, report
+insufficient retrieved evidence. This does not prove the answer is absent from
+the library. These steps use the existing tools and limits; they do not change
+the ranker or establish a measured accuracy improvement.
+
+A [small synthetic tokenizer probe](../evidence/FTS-QUERY-REFORMULATION-DIAGNOSIS.md)
+illustrates why a generic phrase can match an unrelated API identifier.
+
 ## Search within a returned source
 
 On the Linux server, search results contain paths relative to the approved
