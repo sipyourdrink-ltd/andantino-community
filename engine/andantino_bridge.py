@@ -26,7 +26,7 @@ VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
 CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities"
 CLIENT_KEY = "io.modelcontextprotocol/clientInfo"
 SERVER_KEY = "io.modelcontextprotocol/serverInfo"
-SERVER_INFO = {"name": "andantino-local", "version": "0.2.1"}
+SERVER_INFO = {"name": "andantino-local", "version": "0.3.0"}
 CACHE_FIELDS = {"ttlMs": 0, "cacheScope": "private"}
 ANNOTATIONS = {
     "readOnlyHint": True,

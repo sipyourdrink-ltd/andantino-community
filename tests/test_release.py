@@ -119,12 +119,15 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(fields["sha2"], "424f174586ea706b702194ebd480897857937eee9a89767870b711bfb1940076")
             self.assertEqual(fields["whole"], "4c9829f1b643ad27f2cae56081d5cfad6cfbbdc5b097529aaa79d2caaf7190df")
 
-    def test_primary_command_and_public_version(self):
+    def test_primary_command_and_published_mac_version(self):
         command = "curl -fsSL https://raw.githubusercontent.com/sipyourdrink-ltd/andantino-community/main/install.sh | bash"
+        installer = (ROOT / "install.sh").read_text()
+        published = re.search(r"/releases/download/v([0-9]+\.[0-9]+\.[0-9]+)", installer).group(1)
         for name in ("README.md", "docs/install.md"):
             text = (ROOT / name).read_text()
             self.assertEqual(text.split("```sh\n")[1].splitlines()[0], command, name)
             self.assertNotRegex(text, r"(?:\d+\.\d+\.\d+|Preview) \(\d+\)")
             self.assertIn("0.2.0 Preview", text)
-            self.assertIn(VERSION, text)
+            self.assertIn(published, text)
             self.assertIn("Gatekeeper rejected", text)
+        self.assertIn(f"The source version is **{VERSION}**", (ROOT / "README.md").read_text())

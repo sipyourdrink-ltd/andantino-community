@@ -50,9 +50,11 @@ The source includes a Docker deployment for a Linux NAS or VPS. It indexes an
 explicit selection of whole EPUBs, PDFs with a text layer, and text files, then
 serves word search over authenticated HTTP MCP. The indexer runs separately;
 the server reads the approved index through an isolated worker that exits when
-idle. This deployment loads no embedding model and includes no OCR.
+idle. Full-text search is the default and runs without an embedding model.
+Optional hybrid search uses a local Ollama model and a prepared vector index.
+When query embeddings are unavailable, the server can return full-text matches.
 
-[Linux setup and limits](docs/linux.md) · [Private HTTPS with Tailscale](docs/mcp-tailscale.md) · [Cloudflare Tunnel and Access](docs/mcp-cloudflare.md)
+[Linux setup and limits](docs/linux.md) · [Hybrid search and incremental updates](docs/linux-hybrid.md) · [Private HTTPS with Tailscale](docs/mcp-tailscale.md) · [Cloudflare Tunnel and Access](docs/mcp-cloudflare.md)
 
 ## Connect an AI agent
 
@@ -76,7 +78,7 @@ Start with fictional PDFs. A connected client may forward excerpts to its provid
 
 ## Explore the source
 
-The source and published Mac download are **0.2.1**. The download remains a Preview. Earlier **0.2.0 Preview** assets keep their original files.
+The source version is **0.3.0**. The published Mac download is **0.2.1 Preview**. Earlier **0.2.0 Preview** assets keep their original files.
 
 [SwiftUI app](Andantino/Sources) · [Python engine](engine) · [MCP bridge](engine/andantino_bridge.py) · [Build guide](docs/build.md)
 
