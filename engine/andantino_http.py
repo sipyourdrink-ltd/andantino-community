@@ -122,8 +122,9 @@ async def query_embeddings(expected, queries):
         return None
 
 
-def call_budget(name, embedding):
-    return CALL_TIMEOUT + (EMBED_TIMEOUT if name == "search" and isinstance(embedding, dict) else 0)
+def call_budget(name, embedding, arguments=None):
+    embeds = name == "search" and (arguments or {}).get("mode", "auto") == "auto"
+    return CALL_TIMEOUT + (EMBED_TIMEOUT if embeds and isinstance(embedding, dict) else 0)
 
 
 class Reader:
@@ -175,12 +176,13 @@ class Reader:
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
             )
-        if self.embedding is not None and name == "search" and self.hybrid_ready is None:
-            # A context read may have created the worker first. Check its stamp
-            # on the first search; a known unavailable index must stay model-free.
+        embeds = name == "search" and arguments.get("mode", "auto") == "auto"
+        if self.embedding is not None and embeds and self.hybrid_ready is None:
+            # Context or explicit FTS may have created the worker first. Check
+            # its stamp when auto first needs it; known FTS stays model-free.
             await self._exchange("status", {})
         metadata = {bridge.VERSION_KEY: bridge.MODERN_VERSION, bridge.CAPABILITIES_KEY: {}}
-        if self.embedding is not None and self.hybrid_ready and name == "search":
+        if self.embedding is not None and self.hybrid_ready and embeds:
             arguments = {**arguments, "query": arguments["query"].strip()}
             queries = query_variants(arguments["query"], arguments.get("alternate_query"))
             if len(queries) == 2:
@@ -211,7 +213,7 @@ class Reader:
                 self.timer.cancel()
                 self.timer = None
             try:
-                async with asyncio.timeout(call_budget(name, self.embedding)):
+                async with asyncio.timeout(call_budget(name, self.embedding, arguments)):
                     result = await self._exchange(name, arguments)
                     if self.idle_seconds == 0:
                         # Reap the child before releasing the per-reader lock.
@@ -298,7 +300,7 @@ async def dispatch(message, headers, reader):
     if not result:
         name = params["name"]
         try:
-            budget = call_budget(name, getattr(reader, "embedding", None))
+            budget = call_budget(name, getattr(reader, "embedding", None), params.get("arguments", {}))
             async with asyncio.timeout(budget + 1):  # Also bound the queue wait.
                 result = {"result": await reader.call(name, params.get("arguments", {}))}
         except Exception:

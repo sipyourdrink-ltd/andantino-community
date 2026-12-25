@@ -1,6 +1,6 @@
 # Hybrid search and incremental library updates on Linux
 
-The [Linux service](linux.md) can combine its full-text results with document vectors. Documents are embedded in a separate, bounded job. Each HTTP search embeds only the query with a local CPU model; the sandboxed reader receives a validated vector and has no network access.
+The [Linux service](linux.md) can combine its full-text results with document vectors. Documents are embedded in a separate, bounded job. In the default `auto` search mode, an eligible hybrid index uses a local CPU model to embed the query; the sandboxed reader receives a validated vector and has no network access. An explicit `mode: "fts"` search reads text without requesting query embeddings.
 
 ## Fixed model contract
 
@@ -86,7 +86,11 @@ docker compose --env-file "$ANDANTINO_HOME/server.env" \
 
 Run `config --quiet` with the same files before applying a deployment. Verify both authenticated clients, unauthenticated rejection, actual per-search mode, known supporting chapters and an unanswerable question. Check that the model unloads after inactivity and the service recovers after a container restart. Retain the old generation for rollback; point the environment file back to it and recreate the readers if acceptance fails.
 
-`status` reports whether the index is eligible for hybrid search. Every `search` reports the mode that actually ran. Missing query embeddings or invalid dense candidates produce full-text results with an explicit fallback reason. A hybrid label requires a usable dense leg. A cold CPU query may take longer than a word search.
+`status` reports whether the index is eligible for hybrid search. Every `search` reports the mode that actually ran. In `auto` mode, missing query embeddings or invalid dense candidates produce full-text results with an explicit fallback reason. A hybrid label requires a usable dense leg. A cold CPU query may take longer than a word search.
+
+An agent can request `mode: "fts"` for specific terms or a follow-up within a returned source. This skips Ollama requests for the query, including embedding and model-identity calls, even on a configured hybrid server. It also works with a client-supplied `alternate_query` and an approved `source` restriction. Successful explicit text searches report `mode: "fts"` and omit embedding fallback diagnostics. Omitted `mode` and `mode: "auto"` retain the existing behavior. See [Search without query embeddings](mcp.md#search-without-query-embeddings) for a complete request, and check `tools/list` before sending new fields; the published 0.2.1 Preview retains its older interface.
+
+Selecting `fts` changes neither the stored document vectors nor the model contract. It does not unload a model already used by another request. Index reads still consume resources, so measure latency, memory pressure and the behavior of other services sharing the target host. This mode alone does not prove DNS stability or retrieval accuracy.
 
 ## A repeatable refresh
 
