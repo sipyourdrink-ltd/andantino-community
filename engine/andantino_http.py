@@ -16,6 +16,7 @@ import jwt
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import andantino_bridge as bridge
 import andantino_hybrid as hybrid
+from andantino_queries import query_variants
 
 CALL_TIMEOUT = 30
 EMBED_TIMEOUT = 60
@@ -91,8 +92,16 @@ async def _ollama(session, path, body=None):
 
 
 async def query_embedding(expected, query):
+    vectors = await query_embeddings(expected, [query])
+    return vectors[0] if vectors is not None else None
+
+
+async def query_embeddings(expected, queries):
     """Pin the runtime and model layer, then check which manifest was loaded."""
     try:
+        if (not isinstance(queries, list) or not 1 <= len(queries) <= 2
+                or any(not isinstance(q, str) or not 1 <= len(q.strip()) <= 500 for q in queries)):
+            return None
         async with asyncio.timeout(EMBED_TIMEOUT), ClientSession(trust_env=False, auto_decompress=False) as session:
             version = await _ollama(session, "version")
             if version["version"] != expected["ollama_version"]:
@@ -100,13 +109,15 @@ async def query_embedding(expected, query):
             manifest = hybrid.manifest_digest(await _ollama(session, "tags"))
             show = await _ollama(session, "show", {"model": hybrid.MODEL})
             hybrid.verify_artifact(show, expected)
-            request = hybrid.embed_request([hybrid.QUERY_PREFIX + query], cpu=True)
+            request = hybrid.embed_request([hybrid.QUERY_PREFIX + query for query in queries], cpu=True)
             result = await _ollama(session, "embed", request)
             if (result["model"] != hybrid.MODEL
                     or hybrid.manifest_digest(await _ollama(session, "ps")) != manifest):
                 return None
-            vector, = result["embeddings"]
-            return hybrid.validate_vector(vector)
+            vectors = result["embeddings"]
+            if not isinstance(vectors, list) or len(vectors) != len(queries):
+                return None
+            return [hybrid.validate_vector(vector) for vector in vectors]
     except (ClientError, OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return None
 
@@ -165,9 +176,15 @@ class Reader:
         metadata = {bridge.VERSION_KEY: bridge.MODERN_VERSION, bridge.CAPABILITIES_KEY: {}}
         if self.embedding is not None and self.hybrid_ready and name == "search":
             arguments = {**arguments, "query": arguments["query"].strip()}
-            vector = await query_embedding(self.embedding, arguments["query"])
-            if vector is not None:
-                metadata[bridge.PRIVATE_VECTOR] = vector
+            queries = query_variants(arguments["query"], arguments.get("alternate_query"))
+            if len(queries) == 2:
+                vectors = await query_embeddings(self.embedding, queries)
+                if vectors is not None:
+                    metadata[bridge.PRIVATE_VECTOR], metadata[bridge.PRIVATE_ALTERNATE_VECTOR] = vectors
+            else:
+                vector = await query_embedding(self.embedding, queries[0])
+                if vector is not None:
+                    metadata[bridge.PRIVATE_VECTOR] = vector
         request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
             "_meta": metadata,
             "name": name, "arguments": arguments,
