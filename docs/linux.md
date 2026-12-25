@@ -5,7 +5,7 @@ Start with a disposable document. The [Compose file](../compose.yaml) separates 
 - `index` builds a LanceDB full-text index from an explicit file list. It runs once with networking disabled. Only this job can write to the index.
 - `mcp` serves authenticated HTTP requests at `/mcp`. It exposes only `status` and `search`. The source and index mounts are read-only. A sandboxed worker reads the approved index without network access.
 
-This edition searches words. It loads no embedding model, Torch, CUDA runtime, translator or reranker. Vector search is outside this deployment. A future embedding option would need the same model artifact at index and query time and an idle unload policy. The [Mac app and stdio bridge](mcp.md) run independently.
+The Compose configuration below defaults to full-text search and requires no embedding model. Optional hybrid HTTP search uses a separately prepared vector index and a matching local Ollama model. The sandboxed reader performs retrieval, and the HTTP process obtains the query embedding from Ollama. The [Mac app and stdio bridge](mcp.md) run independently.
 
 **Privacy.** Indexing stores extracted text and paths on disk. Protect the index, backups and selection file like the originals. A connected client can retrieve excerpts repeatedly and may send them to its provider. Only select material you have permission to store and share.
 
@@ -80,6 +80,12 @@ docker compose --env-file "$ANDANTINO_HOME/server.env" run --rm --no-deps mcp \
 ```
 
 Expect `read_only: true`, `mode: "fts"` and a positive chunk count. If it fails, check the kernel, container runtime, mount permissions and `library-readiness.json`. Keep sandbox enforcement enabled.
+
+With optional hybrid search configured, `status` can report `mode: "hybrid"` when the index schema and model stamp match. Check the mode on each `search` result to see what ran. A query embedding failure or unavailable dense results triggers full-text search with a `fallback_reason`. Fallback hits carry BM25 scores. Hybrid results carry reciprocal rank fusion scores in `rrf`.
+
+The embedding contract specifies an 8,192-token context. The CPU sidecar sets a runtime batch size of 128 to limit memory use.
+
+See [hybrid search and incremental updates](linux-hybrid.md) for document preparation, exact-input vector reuse, representative benchmarking and the model sidecar configuration.
 
 ```sh
 docker compose --env-file "$ANDANTINO_HOME/server.env" up -d mcp

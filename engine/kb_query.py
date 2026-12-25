@@ -872,23 +872,34 @@ def _with_lang_filter(tbl, ranked, window, query, qv, cols, pool, where, want_ve
 
 def search(tbl, query: str, k: int = 10, mode: str = "hybrid", where: str | None = None,
            emb=None, per_chunk: bool = False, collapse: str = "path",
-           rerank: bool = True, xlang: bool | None = None):
+           rerank: bool = True, xlang: bool | None = None, *, require_dense: bool = False):
     return search_with_translation(tbl, query, k=k, mode=mode, where=where, emb=emb,
                                    per_chunk=per_chunk, collapse=collapse,
-                                   rerank=rerank, xlang=xlang)[0]
+                                   rerank=rerank, xlang=xlang, require_dense=require_dense)[0]
 
 
 def _and(where: str | None, clause: str) -> str:
     return f"({where}) AND {clause}" if where else clause
 
 
-def _book_candidates(tbl, query, qv, cols, pool, where, mode, want_vec, limit):
+def _validate_hybrid_candidates(dense, sparse):
+    from andantino_hybrid import validate_vector
+
+    if any(row["cosine"] is None or not -1 <= row["cosine"] <= 1 for row in dense):
+        raise ValueError("Dense search returned an invalid cosine score.")
+    for row in (*dense, *sparse):
+        validate_vector(row.get("_vector"))
+
+
+def _book_candidates(tbl, query, qv, cols, pool, where, mode, want_vec, limit, *, require_dense=False):
     """The best passage of each document among the rows the full-books option
     added. They are searched apart, so a long book cannot push notes out of the
     candidate pool."""
     dense = (_dense_leg(tbl, qv, cols, pool, where, with_vector=want_vec)
              if qv is not None and mode != "fts" else [])
     sparse = _sparse_leg(tbl, query, cols, pool, where, want_vec) if mode != "vector" else []
+    if require_dense:
+        _validate_hybrid_candidates(dense, sparse)
     for r in sparse:
         if qv is not None and r["cosine"] is None and r.get("_vector") is not None:
             r["cosine"] = round(cosine(qv, r["_vector"]), 4)
@@ -925,7 +936,8 @@ def _keep_room(docs: list[tuple], k: int, reranked: bool) -> list[tuple]:
 def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
                             where: str | None = None, emb=None, per_chunk: bool = False,
                             collapse: str = "path", rerank: bool = True,
-                            xlang: bool | None = None) -> tuple[list[dict], dict | None]:
+                            xlang: bool | None = None, *,
+                            require_dense: bool = False) -> tuple[list[dict], dict | None]:
     """`search`, plus the translation the question was also asked in:
     {"lang": "en", "text": "..."}, or None when it was asked as typed only."""
     cols = _cols(tbl)
@@ -961,7 +973,9 @@ def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
     if mode in ("hybrid", "vector"):
         emb = emb or K.query_embedder()
         qv = emb.encode([query], kind="query")[0]
-        dense = _dense_leg(tbl, qv, cols, pool, where)
+        dense = _dense_leg(tbl, qv, cols, pool, where, with_vector=require_dense)
+        if require_dense and not dense:
+            raise ValueError("Dense search returned no candidates.")
 
     sparse = []
     # A hit only the sparse channel found still needs a comparable relevance
@@ -970,6 +984,9 @@ def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
     want_vec = qv is not None and "vector" in have
     if mode in ("hybrid", "fts"):
         sparse = _sparse_leg(tbl, query, cols, pool, where, want_vec)
+
+    if require_dense:
+        _validate_hybrid_candidates(dense, sparse)
 
     if qv is not None:
         for r in sparse:
@@ -1006,7 +1023,7 @@ def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
         score_rerank(query, lang_extra)
         window += len(lang_extra)
     books = (_book_candidates(tbl, query, qv, cols, pool, added_where, mode,
-                              want_vec, max(k, 3)) if added else [])
+                              want_vec, max(k, 3), require_dense=require_dense) if added else [])
     if rerank:
         score_rerank(query, books)
         ranked = band_sort(ranked[:window] + books, prefer_lang=lang)

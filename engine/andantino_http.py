@@ -10,13 +10,15 @@ from pathlib import Path
 import re
 import sys
 
-from aiohttp import web
+from aiohttp import ClientError, ClientSession, web
 import jwt
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import andantino_bridge as bridge
+import andantino_hybrid as hybrid
 
 CALL_TIMEOUT = 30
+EMBED_TIMEOUT = 60
 IDLE_SECONDS = 120
 MAX_ACTIVE = 8
 MAX_REPLY = 4 * 1024 * 1024
@@ -72,11 +74,54 @@ class Access:
             return False
 
 
+async def _ollama(session, path, body=None):
+    """Only the dedicated local sidecar receives the query. Bound every response."""
+    async with session.request(
+        "GET" if body is None else "POST", "http://ollama:11434/api/" + path,
+        json=body, allow_redirects=False, headers={"Accept-Encoding": "identity"},
+    ) as response:
+        if response.status != 200:
+            raise ValueError("Ollama request failed")
+        data = bytearray()
+        async for block in response.content.iter_chunked(16384):
+            data.extend(block)
+            if len(data) > 256 * 1024:
+                raise ValueError("Ollama response too large")
+        return json.loads(data, object_pairs_hook=bridge.unique_members)
+
+
+async def query_embedding(expected, query):
+    """Pin the runtime and model layer, then check which manifest was loaded."""
+    try:
+        async with asyncio.timeout(EMBED_TIMEOUT), ClientSession(trust_env=False, auto_decompress=False) as session:
+            version = await _ollama(session, "version")
+            if version["version"] != expected["ollama_version"]:
+                return None
+            manifest = hybrid.manifest_digest(await _ollama(session, "tags"))
+            show = await _ollama(session, "show", {"model": hybrid.MODEL})
+            hybrid.verify_artifact(show, expected)
+            request = hybrid.embed_request([hybrid.QUERY_PREFIX + query], cpu=True)
+            result = await _ollama(session, "embed", request)
+            if (result["model"] != hybrid.MODEL
+                    or hybrid.manifest_digest(await _ollama(session, "ps")) != manifest):
+                return None
+            vector, = result["embeddings"]
+            return hybrid.validate_vector(vector)
+    except (ClientError, OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return None
+
+
+def call_budget(name, embedding):
+    return CALL_TIMEOUT + (EMBED_TIMEOUT if name == "search" and isinstance(embedding, dict) else 0)
+
+
 class Reader:
     """A single private stdio session. Forward only validated tool inputs."""
 
-    def __init__(self, index, library):
+    def __init__(self, index, library, *, embedding=None):
         self.index, self.library = index, library
+        self.embedding = embedding
+        self.hybrid_ready = False
         self.lock = asyncio.Lock()
         self.process = self.scratch = self.timer = None
 
@@ -107,20 +152,34 @@ class Reader:
                 self.index, self.scratch.name, ["--index", str(self.index), "stdio"],
                 library=self.library,
             )
+            if self.embedding is not None:
+                env["ANDANTINO_HYBRID"] = bridge.dump(self.embedding)
             self.process = await asyncio.create_subprocess_exec(
                 *command, env=env, close_fds=True, limit=MAX_REPLY,
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
             )
+            if self.embedding is not None and name == "search":
+                # Check the isolated reader's stamp once before waking a model.
+                await self._exchange("status", {})
+        metadata = {bridge.VERSION_KEY: bridge.MODERN_VERSION, bridge.CAPABILITIES_KEY: {}}
+        if self.embedding is not None and self.hybrid_ready and name == "search":
+            arguments = {**arguments, "query": arguments["query"].strip()}
+            vector = await query_embedding(self.embedding, arguments["query"])
+            if vector is not None:
+                metadata[bridge.PRIVATE_VECTOR] = vector
         request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
-            "_meta": {bridge.VERSION_KEY: bridge.MODERN_VERSION, bridge.CAPABILITIES_KEY: {}},
+            "_meta": metadata,
             "name": name, "arguments": arguments,
         }}
-        self.process.stdin.write((bridge.dump(request) + "\n").encode())
-        await self.process.stdin.drain()
-        reply = json.loads(await self.process.stdout.readline())
+        async with asyncio.timeout(CALL_TIMEOUT):
+            self.process.stdin.write((bridge.dump(request) + "\n").encode())
+            await self.process.stdin.drain()
+            reply = json.loads(await self.process.stdout.readline())
         if reply.get("id") != 1 or reply["result"]["isError"]:
             raise ValueError("Reader unavailable")
+        if self.embedding is not None and name == "status":
+            self.hybrid_ready = reply["result"]["structuredContent"]["mode"] == "hybrid"
         return reply["result"]
 
     async def call(self, name, arguments):
@@ -128,7 +187,7 @@ class Reader:
             if self.timer:
                 self.timer.cancel()
             try:
-                async with asyncio.timeout(CALL_TIMEOUT):
+                async with asyncio.timeout(call_budget(name, self.embedding)):
                     result = await self._exchange(name, arguments)
             except BaseException:
                 await self._stop()
@@ -208,9 +267,11 @@ async def dispatch(message, headers, reader):
 
     result = bridge.validate_call(params)
     if not result:
+        name = params["name"]
         try:
-            async with asyncio.timeout(CALL_TIMEOUT + 1):  # Also bound the queue wait.
-                result = {"result": await reader.call(params["name"], params.get("arguments", {}))}
+            budget = call_budget(name, getattr(reader, "embedding", None))
+            async with asyncio.timeout(budget + 1):  # Also bound the queue wait.
+                result = {"result": await reader.call(name, params.get("arguments", {}))}
         except Exception:
             # Never forward native diagnostics, database paths, or a query to logs.
             result = {"result": {"isError": True, "content": [
@@ -286,6 +347,8 @@ def main():
     parser.add_argument("--allowed-origin", action="append", default=[])
     parser.add_argument("--bind", choices=("127.0.0.1", "0.0.0.0"), default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--hybrid-gguf-sha256", help="Enable hybrid search with this GGUF digest")
+    parser.add_argument("--ollama-version", help="Exact release shared with the document indexer")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--bearer-file", type=Path)
     group.add_argument("--access-file", type=Path)
@@ -307,7 +370,13 @@ def main():
         auth = (Bearer if args.bearer_file else Access)(secret.read_bytes())
     except (OSError, KeyError, ValueError, TypeError, RecursionError):
         parser.error("Cannot load authentication settings")
-    app = application(auth, Reader(args.index, args.library),
+    embedding = None
+    if args.hybrid_gguf_sha256 is not None or args.ollama_version is not None:
+        try:
+            embedding = hybrid.contract(args.hybrid_gguf_sha256, args.ollama_version)
+        except ValueError as exc:
+            parser.error(str(exc))
+    app = application(auth, Reader(args.index, args.library, embedding=embedding),
                       {h.lower() for h in args.allowed_host}, set(args.allowed_origin))
     web.run_app(app, host=args.bind, port=args.port, access_log=None, print=None,
                 backlog=16, keepalive_timeout=10, shutdown_timeout=5)
