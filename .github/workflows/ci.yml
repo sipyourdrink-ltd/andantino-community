@@ -16,7 +16,7 @@ jobs:
   engine:
     name: Engine and search index
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,10 +28,13 @@ jobs:
         run: |
           python -I -m compileall -q engine tests tools
           bash -n install.sh
-      - name: Install only the index dependencies at app versions
+      - name: Install Linux extractors and sandbox library
         run: |
-          python -I -m pip install --only-binary=:all: -c engine/requirements-app.txt \
-            numpy pyarrow pylance lancedb tantivy
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pandoc poppler-utils libseccomp2
+      - name: Install model-free Linux server dependencies
+        run: |
+          python -I -m pip install --only-binary=:all: -r engine/requirements-linux.txt
           python -I -m pip check
       - name: Run engine tests including the LanceDB migration
         run: |
@@ -45,6 +48,17 @@ jobs:
               raise SystemExit("CI requires a nonempty test suite with no skips")
           raise SystemExit(not result.wasSuccessful())
           PY
+
+      - name: Build the Linux runtime image
+        run: docker build -t andantino-ci .
+
+      - name: Verify Linux isolation and full-text indexing in the image
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true --memory 1g --memory-swap 1g \
+            --cpus 2 --pids-limit 128 --tmpfs /tmp:size=128m,mode=1777 \
+            -v "$PWD/tools/check_linux_container.py:/opt/andantino/check.py:ro" \
+            andantino-ci /opt/andantino/check.py
 
   macos:
     name: Swift app and offline runtime dependencies

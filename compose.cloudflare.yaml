@@ -1,0 +1,63 @@
+# A separate process accepts only validated Cloudflare Access JWTs.
+# Never route a Cloudflare hostname to the bearer-only Tailscale process.
+services:
+  mcp-access:
+    extends:
+      file: compose.yaml
+      service: mcp
+    profiles: [cloudflare]
+    ports: !override
+      - "127.0.0.1:${ANDANTINO_ACCESS_PORT:-8789}:8080"
+    secrets: !override
+      - access_config
+    command:
+      - engine/andantino_http.py
+      - --index
+      - /data/index
+      - --library
+      - /books
+      - --bind
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --allowed-host
+      - ${ANDANTINO_ACCESS_HOST:?Set ANDANTINO_ACCESS_HOST}
+      - --access-file
+      - /run/secrets/access_config
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    profiles: [cloudflare]
+    user: "${ANDANTINO_UID:-10001}:${ANDANTINO_GID:-10001}"
+    restart: unless-stopped
+    read_only: true
+    network_mode: host
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.5
+    mem_limit: 128m
+    memswap_limit: 128m
+    pids_limit: 64
+    secrets:
+      - tunnel_token
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --loglevel
+      - error
+      - --metrics
+      - 127.0.0.1:20301
+      - run
+      - --token-file
+      - /run/secrets/tunnel_token
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: "2"
+
+secrets:
+  access_config:
+    file: ${ANDANTINO_ACCESS_FILE:?Set ANDANTINO_ACCESS_FILE}
+  tunnel_token:
+    file: ${ANDANTINO_TUNNEL_TOKEN_FILE:?Set ANDANTINO_TUNNEL_TOKEN_FILE}

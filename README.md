@@ -4,6 +4,7 @@
   <strong><a href="#install-on-mac">Download for Mac</a></strong> &nbsp; · &nbsp;
   <a href="https://github.com/sipyourdrink-ltd/andantino-community/releases/tag/v0.2.1">0.2.1 Preview</a> &nbsp; · &nbsp;
   <a href="docs/mcp.md">Connect an AI agent</a> &nbsp; · &nbsp;
+  <a href="docs/linux.md">Linux server</a> &nbsp; · &nbsp;
   <a href="docs/build.md">Build from source</a>
 </p>
 
@@ -42,6 +43,16 @@ curl -fsSL https://raw.githubusercontent.com/sipyourdrink-ltd/andantino-communit
 [Inspect the installer](install.sh) · [Manual download and checksums](docs/install.md#download-both-parts-manually)
 
 Once installed, save the [two sample PDFs](docs/examples) in an empty folder. Choose **Add Folder…**, wait for indexing, then search for **Nectarine**. Choose **Preview Source** to see that the survey starts at sunrise on Thursday, on page 2 of *Bulletin.pdf*.
+
+## Run a Linux server
+
+The source includes a Docker deployment for a Linux NAS or VPS. It indexes an
+explicit selection of whole EPUBs, PDFs with a text layer, and text files, then
+serves word search over authenticated HTTP MCP. The indexer runs separately;
+the server reads the approved index through an isolated worker that exits when
+idle. This deployment loads no embedding model and includes no OCR.
+
+[Linux setup and limits](docs/linux.md) · [Private HTTPS with Tailscale](docs/mcp-tailscale.md) · [Cloudflare Tunnel and Access](docs/mcp-cloudflare.md)
 
 ## Connect an AI agent
 

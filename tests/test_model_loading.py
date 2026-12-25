@@ -21,7 +21,8 @@ class ModelLoadingTests(unittest.TestCase):
         self.embedder.return_value.get_sentence_embedding_dimension.return_value = 1024
         self.reranker = Mock()
         models = SimpleNamespace(SentenceTransformer=self.embedder, CrossEncoder=self.reranker)
-        torch = SimpleNamespace(backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: False)))
+        self.mps = Mock(return_value=False)
+        torch = SimpleNamespace(backends=SimpleNamespace(mps=SimpleNamespace(is_available=self.mps)))
         self.enterContext(patch.dict(sys.modules, sentence_transformers=models, torch=torch))
         self.enterContext(patch.object(query, "_CE", []))
         self.enterContext(patch.dict(os.environ, {"HF_HUB_OFFLINE": "0", "TRANSFORMERS_OFFLINE": "0",
@@ -32,7 +33,13 @@ class ModelLoadingTests(unittest.TestCase):
             with self.subTest(key=key), patch.dict(os.environ, {key: value}):
                 self.embedder.reset_mock()
                 self.assertEqual(K.Embedder("sentence-transformers").dim, 1024)
-                self.embedder.assert_called_once_with("BAAI/bge-m3", device="mps", local_files_only=True)
+                self.embedder.assert_called_once_with("BAAI/bge-m3", device="cpu", local_files_only=True)
+
+    def test_cpu_embedder_does_not_download_models(self):
+        self.embedder.side_effect = FileNotFoundError("model missing")
+        with self.assertRaisesRegex(FileNotFoundError, "model missing"):
+            K.Embedder("sentence-transformers")
+        self.embedder.assert_called_once_with("BAAI/bge-m3", device="cpu", local_files_only=True)
 
     def test_offline_reranker_cache_miss_never_retries_online(self):
         self.reranker.side_effect = FileNotFoundError("model missing")
@@ -51,8 +58,10 @@ class ModelLoadingTests(unittest.TestCase):
                                               local_files_only=True)
 
     def test_online_developer_can_fetch_missing_models(self):
+        self.mps.return_value = True
         self.assertEqual(K.Embedder("sentence-transformers").dim, 1024)
-        self.assertFalse(self.embedder.call_args.kwargs.get("local_files_only", False))
+        self.embedder.assert_called_once_with("BAAI/bge-m3", device="mps", local_files_only=False)
+        self.mps.return_value = False
         loaded = object()
         self.reranker.side_effect = [FileNotFoundError("model missing"), loaded]
         self.assertIs(query.reranker(), loaded)

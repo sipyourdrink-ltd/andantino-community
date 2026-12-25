@@ -1,0 +1,78 @@
+name: andantino
+
+x-runtime: &runtime
+  image: ${ANDANTINO_IMAGE:-andantino:local}
+  build: .
+  user: "${ANDANTINO_UID:-10001}:${ANDANTINO_GID:-10001}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  init: true
+  pids_limit: 128
+  cpus: 1.5
+  mem_limit: 1g
+  memswap_limit: 1g
+  tmpfs:
+    - /tmp:size=128m,mode=1777
+  environment:
+    KB_ROOT: /data/index
+    KB_XLANG: "0"
+    RAYON_NUM_THREADS: "2"
+    OPENBLAS_NUM_THREADS: "1"
+    OMP_NUM_THREADS: "1"
+  logging:
+    driver: json-file
+    options:
+      max-size: 1m
+      max-file: "2"
+
+services:
+  mcp:
+    <<: *runtime
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ANDANTINO_PORT:-8788}:8080"
+    volumes:
+      - ${ANDANTINO_INDEX:?Set ANDANTINO_INDEX}:/data/index:ro
+      - ${ANDANTINO_BOOKS:?Set ANDANTINO_BOOKS}:/books:ro
+    secrets:
+      - mcp_token
+    command:
+      - engine/andantino_http.py
+      - --index
+      - /data/index
+      - --library
+      - /books
+      - --bind
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --allowed-host
+      - ${ANDANTINO_HOST:?Set ANDANTINO_HOST including the HTTPS port}
+      - --bearer-file
+      - /run/secrets/mcp_token
+
+  index:
+    <<: *runtime
+    profiles: [index]
+    restart: "no"
+    network_mode: none
+    cpus: 1.5
+    mem_limit: 2g
+    memswap_limit: 2g
+    volumes:
+      - ${ANDANTINO_INDEX:?Set ANDANTINO_INDEX}:/data/index:rw
+      - ${ANDANTINO_BOOKS:?Set ANDANTINO_BOOKS}:/books:ro
+      - ${ANDANTINO_CONFIG:?Set ANDANTINO_CONFIG}:/config:ro
+    command:
+      - engine/kb_ingest_fts.py
+      - --index
+      - /data/index
+      - --root
+      - /books
+      - --paths-file
+      - /config/selected.json
+
+secrets:
+  mcp_token:
+    file: ${ANDANTINO_TOKEN_FILE:?Set ANDANTINO_TOKEN_FILE}
