@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!engine/
+!engine/*.py
+!engine/requirements-linux.txt
+!LICENSE
+!NOTICE.md

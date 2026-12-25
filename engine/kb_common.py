@@ -469,7 +469,7 @@ def _hard_wrap(text: str) -> list[str]:
         pos = max(end - OVERLAP_CHARS, pos + 1)
     return [p for p in pieces if p]
 
-def chunk_markdown(text: str, *, title: str = "") -> list[Chunk]:
+def chunk_markdown(text: str, *, title: str = "", min_chars: int = MIN_CHARS) -> list[Chunk]:
 
     lines = text.split("\n")
     stack: list[tuple[int, str]] = []
@@ -502,7 +502,7 @@ def chunk_markdown(text: str, *, title: str = "") -> list[Chunk]:
     chunks: list[Chunk] = []
     for path, body_lines, start in sections:
         body = "\n".join(body_lines).strip()
-        if len(body) < MIN_CHARS and chunks:
+        if len(body) < min_chars and chunks:
 
             leaf = path.rsplit(" > ", 1)[-1] if path else ""
             chunks[-1].text += f"\n\n{leaf}\n{body}"
@@ -582,10 +582,13 @@ class Embedder:
         if backend == "ollama":
             raise RuntimeError("ollama not reachable on 127.0.0.1:11434")
         from sentence_transformers import SentenceTransformer
+        import torch
 
         self.backend = "sentence-transformers"
         self.name = os.environ.get("KB_ST_MODEL", "BAAI/bge-m3")
-        self._st = SentenceTransformer(self.name, device="mps", local_files_only=hf_offline())
+        device = "mps" if torch.backends.mps.is_available() else "cpu"
+        self._st = SentenceTransformer(self.name, device=device,
+                                       local_files_only=device == "cpu" or hf_offline())
         self.dim = self._st.get_sentence_embedding_dimension()
 
     @staticmethod

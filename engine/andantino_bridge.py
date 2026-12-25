@@ -102,16 +102,22 @@ def validate_index(index):
         raise ValueError("No existing Andantino chunks table")
 
 
-def launch(args):
-    root = Path(__file__).resolve().parent
-    scratch_base = Path("/private/tmp")
-    if scratch_base.is_relative_to(args.index):
+def reader_scratch(index):
+    base = Path("/private/tmp" if sys.platform == "darwin" else "/tmp")
+    if base.resolve().is_relative_to(index):
         raise ValueError("Index scope must not contain the temporary directory")
+    return tempfile.TemporaryDirectory(prefix="andantino-mcp-", dir=base)
+
+
+def reader_command(index, scratch, arguments, *, library=None):
+    """Only this launcher supplies worker settings. Never inherit client secrets."""
+    root = Path(__file__).resolve().parent
     env = dict(
         PATH="/usr/bin:/bin",
-        HOME=str(Path.home()),
+        HOME=str(Path.home()) if sys.platform == "darwin" else scratch,
+        TMPDIR=scratch,
         LANG="en_US.UTF-8",
-        KB_ROOT=str(args.index),
+        KB_ROOT=str(index),
         KB_TABLE="chunks",
         KB_XLANG="0",
         HF_HUB_OFFLINE="1",
@@ -121,32 +127,29 @@ def launch(args):
         TOKENIZERS_PARALLELISM="false",
         RAYON_NUM_THREADS="2",
     )
-    # Enter the OS sandbox before reading the selected dataset or importing Lance.
-    sandbox = "/usr/bin/sandbox-exec"
+    prefix = []
+    if sys.platform == "darwin":
+        prefix = [
+            "/usr/bin/sandbox-exec", "-D", "SCRATCH=" + scratch,
+            "-D", "INDEX=" + str(index), "-p", SANDBOX_PROFILE,
+        ]
+    elif sys.platform == "linux":
+        env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", TOKIO_WORKER_THREADS="2")
+    else:
+        raise ValueError("Unsupported reader sandbox")
+    if library is not None:
+        env["ANDANTINO_LIBRARY"] = str(library)
     code = (
         "import sys;sys.path.insert(0,sys.argv.pop(1));"
         "import andantino_bridge as b;raise SystemExit(b.main(sandboxed=True))"
     )
-    with tempfile.TemporaryDirectory(prefix="andantino-mcp-", dir=scratch_base) as scratch:
-        env["TMPDIR"] = scratch
-        child = subprocess.Popen(
-            [
-                sandbox,
-                "-D",
-                "SCRATCH=" + scratch,
-                "-D",
-                "INDEX=" + str(args.index),
-                "-p",
-                SANDBOX_PROFILE,
-                sys.executable,
-                "-IB",
-                "-c",
-                code,
-                str(root),
-                *sys.argv[1:],
-            ],
-            env=env,
-        )
+    return [*prefix, sys.executable, "-IB", "-c", code, str(root), *arguments], env
+
+
+def launch(args):
+    with reader_scratch(args.index) as scratch:
+        command, env = reader_command(args.index, scratch, sys.argv[1:])
+        child = subprocess.Popen(command, env=env, close_fds=True)
         # Stdio clients terminate the launcher if the server stops responding.
         previous = signal.signal(signal.SIGTERM, lambda *_: child.terminate())
         try:
@@ -166,15 +169,23 @@ def main(*, sandboxed=False):
     args = argparse.Namespace(command=None)
     try:
         parse(args)
-        validate_index(args.index)
         if not sandboxed:
+            if sys.platform == "darwin":
+                validate_index(args.index)
             return launch(args)
+        if sys.platform == "linux":
+            import andantino_sandbox
+
+            andantino_sandbox.restrict(args.index, os.environ["TMPDIR"])
+        validate_index(args.index)
         if args.command == "stdio":
             # Reserve the original stdout pipe for JSON-RPC even if the
             # Python or native engine writes diagnostics to file descriptor 1.
             with os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1) as replies:
                 os.dup2(2, 1)
-                stdio(sys.stdin.buffer, replies, IndexTools(args.index))
+                stdio(sys.stdin.buffer, replies, IndexTools(
+                    args.index, library=os.environ.get("ANDANTINO_LIBRARY"),
+                ))
         else:
             tools = IndexTools(args.index)
             result = (
@@ -190,16 +201,21 @@ def main(*, sandboxed=False):
 
 
 class IndexTools:
-    def __init__(self, index):
+    library = None
+
+    def __init__(self, index, *, library=None):
         import kb_query
         import kb_readiness
 
         self.engine = kb_query
         self.readiness = kb_readiness
         self.index = index
+        self.library = library
         self.approved = self.read_scope()
         if self.approved is None:
             raise ValueError("Complete a verified Andantino library scan before connecting")
+        if self.library is not None and self.approved[0] != self.library:
+            raise ValueError("The approved library does not match the configured folder")
         try:
             self.table = kb_query.open_table()
         except SystemExit as exc:
@@ -246,14 +262,30 @@ class IndexTools:
             if self.engine._FTS_WARNED:
                 raise ValueError("Full-text search unavailable. Check the selected index.")
         self.approved_filter()
-        keys = ("path", "heading_path", "start_line", "chunk_idx", "score", "score_kind")
+        keys = ("start_line", "chunk_idx", "score", "score_kind")
+
+        def passage(hit):
+            path, heading, text = hit["path"], hit.get("heading_path"), hit["text"]
+            if self.library is None:
+                return {"path": path, "heading_path": heading, "text": text[:1600]}
+            relative = Path(path).relative_to(self.library)
+            if ".." in relative.parts:
+                raise ValueError("Invalid citation path")
+            # The Linux chunker caps the body before prepending its heading.
+            # Keep the last words of a full passage even at that boundary.
+            limit = self.engine.K.MAX_CHARS
+            if heading and len(text) > limit:
+                text = text.removeprefix(heading + "\n\n")
+            return {"path": str(relative), "heading_path": heading[-512:] if heading else heading,
+                    "text": text[:limit]}
+
         return {
             "mode": "fts",
             "hits": [
                 {
                     **{key: hit.get(key) for key in keys},
                     **({"ocr_page": hit["ocr_page"]} if "ocr_page" in hit else {}),
-                    "text": hit["text"][:1600],
+                    **passage(hit),
                 }
                 for hit in data["hits"]
             ],
@@ -311,7 +343,7 @@ def metadata_error(params):
     return None
 
 
-def call_tool(tools, params, *, modern=False):
+def validate_call(params, *, modern=True):
     name, arguments = params.get("name"), params.get("arguments", {})
     if not isinstance(arguments, dict) or params.keys() - {"name", "arguments", "_meta"}:
         return rpc_error(-32602, "Invalid tool parameters")
@@ -336,6 +368,14 @@ def call_tool(tools, params, *, modern=False):
                          "a query of 1 to 500 nonblank characters and an optional integer "
                          "limit from 1 to 20. No other arguments are accepted."),
             }]}}
+    return None
+
+
+def call_tool(tools, params, *, modern=False):
+    error = validate_call(params, modern=modern)
+    if error:
+        return error
+    name, arguments = params.get("name"), params.get("arguments", {})
     try:
         if name == "status" and not arguments:
             value = tools.status()

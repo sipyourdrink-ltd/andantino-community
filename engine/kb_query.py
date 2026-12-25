@@ -45,7 +45,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("query", nargs="+")
     ap.add_argument("-k", type=int, default=10)
-    ap.add_argument("--mode", default="hybrid", choices=["hybrid", "vector", "fts"])
+    ap.add_argument("--mode", choices=["hybrid", "vector", "fts"],
+                    help="defaults to hybrid for indexes with vectors and fts otherwise")
     ap.add_argument("--where", help="LanceDB SQL filter, e.g. \"domain = 'research'\"")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--compact", action="store_true",
@@ -930,6 +931,11 @@ def search_with_translation(tbl, query: str, k: int = 10, mode: str = "hybrid",
     cols = _cols(tbl)
     pool = max(k * 5, 40)
     have = set(tbl.schema.names)
+    if "vector" not in have:
+        if mode != "fts":
+            raise ValueError("This index has no embeddings. Use --mode fts.")
+        rerank = False
+        xlang = False
     # Rows added by the full-books option are searched apart from the rest.
     added = "depth" in have and tbl.count_rows(filter="depth = 'extra'") > 0
     added_where = _and(where, "depth = 'extra'") if added else None
@@ -1057,10 +1063,14 @@ def main(args: argparse.Namespace | None = None) -> int:
 
     tbl = open_table()
     q = " ".join(args.query)
-    payload = query_payload(tbl, q, args.k, mode=args.mode, where=args.where,
-                            per_chunk=args.per_chunk, collapse=args.collapse,
-                            rerank=not args.no_rerank,
-                            xlang=False if args.no_xlang else None)
+    mode = args.mode or ("hybrid" if "vector" in tbl.schema.names else "fts")
+    try:
+        payload = query_payload(tbl, q, args.k, mode=mode, where=args.where,
+                                per_chunk=args.per_chunk, collapse=args.collapse,
+                                rerank=not args.no_rerank,
+                                xlang=False if args.no_xlang else None)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=1))
         return 0

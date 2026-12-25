@@ -1,5 +1,7 @@
 # Connect a local AI agent to Andantino
 
+For a Linux NAS or VPS, see [Set up the Linux server](linux.md) and [Connect over Tailscale](mcp-tailscale.md).
+
 [Install the offline Preview](install.md) first. The bundled MCP server reads one explicitly selected library over standard input and output. It has two tools, `status` and `search`. It cannot index a folder, edit a document or open a PDF for you.
 
 The bridge bundled with **0.2.1 Preview** supports MCP `2026-07-28`: clients can send `server/discover`,
