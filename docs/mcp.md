@@ -86,10 +86,11 @@ intent; do not add a guessed answer to the translated query. The initialization
 instructions and search tool description explain this workflow to agents.
 
 Each query is limited to 500 characters; at most two distinct queries run.
-Case and whitespace duplicates run once. On a configured Linux hybrid server,
-both query vectors come from one bounded request to the same pinned local
-embedding model. The existing embedding and retrieval time budgets still
-apply. No document embeddings need to be recomputed.
+Case and whitespace duplicates run once. With `mode: "auto"` on an eligible
+Linux hybrid index, both query vectors come from one bounded request to the
+same pinned local embedding model. With `mode: "fts"`, both forms use text
+search and no query embeddings are requested. The existing query and result
+bounds still apply. No document embeddings need to be recomputed.
 
 Expanded responses include `query_count`, `query_strategy` and `query_modes`.
 Each hit's `query_matches` identifies the matching query by index (`0` for the
@@ -99,6 +100,36 @@ query falls back to full-text search, `query_fallbacks` records which one;
 different modes produce `mode: "mixed"`. The original per-query score on a hit
 belongs to its first contributing query and should not be compared across
 languages.
+
+## Search without query embeddings
+
+Current source builds accept `mode: "auto"` or `mode: "fts"` on the `search`
+tool. Omitting `mode` is equivalent to `auto` and preserves the configured
+behavior: hybrid search when available, with the existing reported full-text
+fallbacks. The published **0.2.1 Preview** does not accept this new argument;
+check the connected server's `tools/list` before using it.
+
+Choose `fts` for a text search, such as a specific term or a follow-up within a
+returned source. It skips query embeddings and all Ollama requests for the query,
+even when `status` reports a hybrid index. It works with `alternate_query` and
+`source`; for example, if a previous result returned this relative path:
+
+```json
+{
+  "query": "task cancellation",
+  "source": "guides/task-lifecycle.md",
+  "mode": "fts",
+  "limit": 5
+}
+```
+
+Successful explicit text searches report `mode: "fts"` and omit embedding
+fallback diagnostics.
+Approval checks, source restrictions, query limits and citation coordinates are
+unchanged. Text search still reads the index and consumes CPU, memory and I/O;
+the choice alone does not establish limits on latency or peak memory, or prove
+DNS stability or answer accuracy. It does not unload a model used by another request.
+Inspect the returned passages before using them as evidence.
 
 ## Search within a returned source
 
@@ -115,9 +146,9 @@ with that exact path in `source` and a more precise question:
 ```
 
 This returns separate passages from the selected source instead of at most one
-passage per book. It can be combined with `alternate_query`. It only narrows the
-approved library; it cannot read another directory or an excluded source. The
-response includes `search_scope.source` so the client can see the restriction.
+passage per book. It can be combined with `alternate_query` and either search
+mode. It only narrows the approved library; it cannot read another directory or
+an excluded source. The response includes `search_scope.source` so the client can see the restriction.
 Use only paths returned by the connected server. A stdio server without a
 configured relative library root reports that source focus is unavailable.
 

@@ -42,7 +42,9 @@ INSTRUCTIONS = (
     "the original intent; do not invent answer terms. The client supplies the "
     "translation; this server does not translate automatically. If the right "
     "book appears without the needed passage, refine the query and set source "
-    "to its returned relative path to search within that book. For context around "
+    "to its returned relative path to search within that book. For exact terms or "
+    "a model-free follow-up, set mode to fts; this searches text without requesting "
+    "query embeddings. Omit mode or use auto for the configured search behavior. For context around "
     "a promising passage, call read_passages with its exact relative source path "
     "and chunk_idx; radius defaults to 1 and can be 0 to 2. This reads at most five "
     "existing indexed passages without a model call. Keep each passage's own "
@@ -65,7 +67,8 @@ TOOLS = (
             "one-based page suggestion for recognized text. Check it against the scan. "
             "For cross-language questions, include one faithful source-language "
             "translation in alternate_query; both queries are searched. Set source "
-            "to a returned relative path to retrieve several passages from that source."
+            "to a returned relative path to retrieve several passages from that source. "
+            "Set mode to fts for full-text search without query embeddings; auto is the default."
         ),
         "inputSchema": {
             "type": "object",
@@ -76,6 +79,8 @@ TOOLS = (
                                     "description": "One faithful translation or rephrasing, supplied by the client."},
                 "source": {"type": "string", "minLength": 1, "maxLength": 1024,
                            "description": "Exact relative path returned by this library's search."},
+                "mode": {"type": "string", "enum": ["auto", "fts"], "default": "auto",
+                         "description": "fts skips query embeddings; auto uses the configured search behavior."},
             },
             "required": ["query"],
             "additionalProperties": False,
@@ -309,9 +314,11 @@ class IndexTools:
         return status
 
     def search(self, query, limit=5, *, query_vector=None, alternate_query=None,
-               alternate_vector=None, source=None):
+               alternate_vector=None, source=None, mode="auto"):
         from andantino_queries import combine_results, query_variants
 
+        if mode not in ("auto", "fts"):
+            raise ValueError("mode must be auto or fts")
         variants = query_variants(query, alternate_query)
         if type(limit) is not int or not 1 <= limit <= 20:
             raise ValueError("limit must be an integer from 1 to 20")
@@ -322,7 +329,8 @@ class IndexTools:
             scope = source_filter(Path(self.library) if self.library is not None else None,
                                   self.approved_filter(), source)
         vectors = [query_vector, alternate_vector]
-        results = [self._search_one(value, limit, query_vector=vectors[i], scope=scope)
+        results = [self._search_one(value, limit, query_vector=vectors[i], scope=scope,
+                                   allow_hybrid=mode == "auto")
                    for i, value in enumerate(variants)]
         result = combine_results(results, limit) if len(results) == 2 else results[0]
         if alternate_query is not None and len(results) == 1:
@@ -377,7 +385,7 @@ class IndexTools:
         return {"path": str(relative), "heading_path": heading[-512:] if heading else heading,
                 "text": text[:limit]}
 
-    def _search_one(self, query, limit=5, *, query_vector=None, scope=None):
+    def _search_one(self, query, limit=5, *, query_vector=None, scope=None, allow_hybrid=True):
         if not isinstance(query, str) or not 1 <= len(query.strip()) <= 500:
             raise ValueError("Expected 1 to 500 nonblank characters")
         if type(limit) is not int or not 1 <= limit <= 20:
@@ -388,7 +396,7 @@ class IndexTools:
         scope_options = {"per_chunk": True} if scope is not None else {}
         data = {"hits": [], "confidence": None, "verdict": None}
         mode, fallback = "fts", None
-        if where and self.hybrid is not None:
+        if where and allow_hybrid and self.hybrid is not None:
             if not self.hybrid_ready():
                 fallback = "hybrid_index_unavailable"
             elif query_vector is None:
@@ -504,9 +512,10 @@ def validate_call(params, *, modern=True):
         elif name == "search":
             query, limit = arguments.get("query"), arguments.get("limit", 5)
             valid = (
-                not arguments.keys() - {"query", "limit", "alternate_query", "source"}
+                not arguments.keys() - {"query", "limit", "alternate_query", "source", "mode"}
                 and isinstance(query, str) and 1 <= len(query.strip()) <= 500
                 and type(limit) is int and 1 <= limit <= 20
+                and arguments.get("mode", "auto") in ("auto", "fts")
                 and ("alternate_query" not in arguments or (
                     isinstance(arguments["alternate_query"], str)
                     and 1 <= len(arguments["alternate_query"].strip()) <= 500))
@@ -530,7 +539,8 @@ def validate_call(params, *, modern=True):
                 "text": ("Invalid arguments: status accepts no arguments; search requires "
                          "a query of 1 to 500 nonblank characters and an optional integer "
                          "limit from 1 to 20, one alternate_query of 1 to 500 nonblank "
-                         "characters, and a relative source path of 1 to 1024 characters. "
+                         "characters, a relative source path of 1 to 1024 characters, "
+                         "and mode auto or fts. "
                          "read_passages requires that source path, an integer chunk_idx "
                          "from 0 to 2147483647 and an optional integer radius from 0 to 2. "
                          "No other arguments are accepted."),
@@ -552,18 +562,21 @@ def call_tool(tools, params, *, modern=False):
             validate_context_arguments(arguments)
             value = tools.read_passages(arguments["source"], arguments["chunk_idx"],
                                         arguments.get("radius", 1))
-        elif name == "search" and not arguments.keys() - {"query", "limit", "alternate_query", "source"}:
+        elif name == "search" and not arguments.keys() - {"query", "limit", "alternate_query", "source", "mode"}:
             # Optional fields must keep their advertised types on legacy stdio too.
+            if arguments.get("mode", "auto") not in ("auto", "fts"):
+                raise ValueError("Invalid arguments: mode must be auto or fts")
             if (("alternate_query" in arguments and not isinstance(arguments["alternate_query"], str))
                     or ("source" in arguments and not isinstance(arguments["source"], str))):
                 raise ValueError("Invalid arguments: alternate_query and source must be strings")
             # HTTP reconstructs this private frame; client metadata never reaches it.
             extra = {}
-            if modern and getattr(tools, "hybrid", None) is not None:
+            if (modern and arguments.get("mode", "auto") == "auto"
+                    and getattr(tools, "hybrid", None) is not None):
                 extra["query_vector"] = params["_meta"].get(PRIVATE_VECTOR)
                 if "alternate_query" in arguments:
                     extra["alternate_vector"] = params["_meta"].get(PRIVATE_ALTERNATE_VECTOR)
-            for key in ("alternate_query", "source"):
+            for key in ("alternate_query", "source", "mode"):
                 if key in arguments:
                     extra[key] = arguments[key]
             value = tools.search(arguments.get("query"), arguments.get("limit", 5), **extra)
